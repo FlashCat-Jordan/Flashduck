@@ -34,5 +34,6 @@ Both full images are flashed at `0x0`. Do not mix the two output images.
 
 - Use ESP-IDF **6.0.1+**.
 - On macOS, build from an ASCII path; ESP-IDF 6.0.1 can fail on a Chinese path with `picolibc.specs`.
+- `scripts/build.py` applies the provisioning fixes in [`patches/`](voice/patches/) on top of the pinned managed components after dependency resolution (see [`voice/patches/README.md`](voice/patches/README.md)). With a bare `idf.py` workflow, run `python3 scripts/patch_components.py` after `idf.py reconfigure`.
 - The skill at [`../skills/flashduck-dev/SKILL.md`](../skills/flashduck-dev/SKILL.md) checks the environment and has beginner recipes.
 - Read [`../docs/architecture.md`](../docs/architecture.md) for the code map.

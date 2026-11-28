@@ -421,6 +421,10 @@ bool FlashduckWebServer::Start() {
     config.lru_purge_enable = true;
     config.stack_size = 8192;
     config.server_port = 80;
+    // The provisioning portal owns the default HTTPD control port. Give the
+    // tuning console its own control socket so the fallback to 8080 can still
+    // bind when 80 is taken.
+    config.ctrl_port = 32770;
 
     esp_err_t err = httpd_start(&server_, &config);
     if (err != ESP_OK) {

@@ -1,0 +1,100 @@
+--- a/managed_components/78__esp-wifi-connect/wifi_configuration_ap.cc
++++ b/managed_components/78__esp-wifi-connect/wifi_configuration_ap.cc
+@@ -119,6 +119,35 @@
+     return "http://192.168.4.1";
+ }
+ 
++uint8_t WifiConfigurationAp::ChooseBestApChannel()
++{
++    // Pick the least busy of the classic 1/6/11 channels based on the pre-scan
++    // results. A busy channel makes the portal page (and the captive-portal
++    // probe) slower and less reliable, so prefer the quietest one we saw.
++    static const uint8_t kChannels[] = {1, 6, 11};
++    uint8_t best_channel = 1;
++    int best_score = INT_MAX;
++
++    std::lock_guard<std::mutex> lock(mutex_);
++    for (uint8_t channel : kChannels) {
++        int score = 0;
++        for (const auto& rec : ap_records_) {
++            if (rec.primary != channel) {
++                continue;
++            }
++            // Neighbours weaker than -85 dBm barely disturb the channel.
++            if (rec.rssi > -85) {
++                score += 100 + rec.rssi;  // stronger neighbour => higher penalty
++            }
++        }
++        if (score < best_score) {
++            best_score = score;
++            best_channel = channel;
++        }
++    }
++    return best_channel;
++}
++
+ void WifiConfigurationAp::StartAccessPoint()
+ {
+     // Note: esp_netif_init() and esp_wifi_init() should be called once before calling this method
+@@ -165,6 +194,10 @@
+     // config portal is short-lived, so the extra power does not matter.
+     wifi_config.ap.beacon_interval = 100;
+     wifi_config.ap.dtim_period = 1;
++    // Use the quietest classic 2.4 GHz channel found by the pre-scan.
++    wifi_config.ap.channel = ChooseBestApChannel();
++    ESP_LOGI(TAG, "Config AP channel: %u (chosen from pre-scan)",
++             (unsigned)wifi_config.ap.channel);
+ 
+     // Start the WiFi Access Point. APSTA keeps the station interface alive
+     // so the /submit handler can verify the credentials the user picked.
+@@ -254,6 +287,11 @@
+     constexpr int kAttempts = 3;
+     wifi_scan_config_t scan_config = {};
+     scan_config.show_hidden = false;
++    // Keep the pre-AP scan short: the SoftAP only becomes visible after the
++    // scan, so every extra 100 ms here delays the captive portal. 60-120 ms
++    // per channel still finds every nearby AP but finishes in well under 2 s.
++    scan_config.scan_time.active.min = 60;
++    scan_config.scan_time.active.max = 120;
+     bool found_any = false;
+ 
+     for (int attempt = 1; attempt <= kAttempts; ++attempt) {
+@@ -306,6 +344,9 @@
+     // off the default 4 KB stack, recycle stale browser sockets quickly and
+     // allow a slow phone enough time to drain the response.
+     config.stack_size = 8192;
++    // A 17 KB gzip response is sent in one burst; a slightly higher priority
++    // keeps it from being stretched out behind UI/audio tasks.
++    config.task_priority = 8;
+     config.max_open_sockets = 7;
+     config.backlog_conn = 5;
+     config.lru_purge_enable = true;
+--- a/managed_components/78__esp-wifi-connect/include/wifi_configuration_ap.h
++++ b/managed_components/78__esp-wifi-connect/include/wifi_configuration_ap.h
+@@ -7,6 +7,7 @@
+ #include <memory>
+ #include <functional>
+ #include <atomic>
++#include <climits>
+ 
+ #include <esp_http_server.h>
+ #include <esp_event.h>
+@@ -85,6 +86,7 @@
+     std::function<void()> on_exit_requested_;
+ 
+     bool PreScanAccessPoints();
++    uint8_t ChooseBestApChannel();
+     void StartAccessPoint();
+     void StartWebServer();
+ 
+--- a/managed_components/78__esp-wifi-connect/dns_server.cc
++++ b/managed_components/78__esp-wifi-connect/dns_server.cc
+@@ -102,7 +102,7 @@
+         len += 10;
+         memcpy(&buffer[len], &gateway_.addr, 4);  // 192.168.4.1
+         len += 4;
+-        ESP_LOGI(TAG, "Sending DNS response to %s", inet_ntoa(gateway_.addr));
++        ESP_LOGD(TAG, "Sending DNS response to %s", inet_ntoa(gateway_.addr));
+ 
+         sendto(fd_, buffer, len, 0, (struct sockaddr *)&client_addr, client_addr_len);
+     }

@@ -79,6 +79,27 @@ def _run_idf(*args: str, preview: bool = False) -> None:
         sys.exit(1)
 
 
+def _apply_component_patches() -> None:
+    """Apply the local patches for pinned managed components (idempotent).
+
+    The component manager downloads pristine components into
+    `managed_components/` during reconfigure; `patches/` carries the small
+    fixes the firmware needs on top of the pinned versions (see
+    `patches/README.md`). Applying them here keeps a clean checkout buildable
+    with the canonical command.
+    """
+    patch_dir = Path("patches")
+    patch_script = Path("scripts/patch_components.py")
+    if not patch_script.is_file() or not patch_dir.is_dir():
+        return
+    if not list(patch_dir.glob("*.patch")):
+        return
+    print(f"[INFO] Applying component patches from {patch_dir}")
+    if subprocess.run([sys.executable, str(patch_script)], check=False).returncode != 0:
+        print("Component patch application failed", file=sys.stderr)
+        sys.exit(1)
+
+
 def merge_bin(preview: bool = False) -> None:
     _run_idf("merge-bin", preview=preview)
 
@@ -1667,6 +1688,10 @@ def build_board(
         for symbols, option_name in validation_symbols:
             _validate_configured_symbols(symbols, option_name)
         _validate_configured_options(build_option_sdkconfig, "--build-options-json")
+
+        # Dependency resolution finished with the configure step: now apply the
+        # local patches on top of the pinned managed components.
+        _apply_component_patches()
 
         # build.name is the compatibility-sensitive OTA-reported board identity.
         _emit_build_stage("compiling")

@@ -1,0 +1,271 @@
+--- a/managed_components/78__esp-wifi-connect/wifi_configuration_ap.cc
++++ b/managed_components/78__esp-wifi-connect/wifi_configuration_ap.cc
+@@ -89,27 +89,13 @@
+ 
+     StartAccessPoint();
+     StartWebServer();
+-    
+-    // Start scan immediately
+-    esp_wifi_scan_start(nullptr, false);
+-    // Setup periodic WiFi scan timer.
+-    // skip_unhandled_events = false so the timer can wake the CPU from light
+-    // sleep on its own; otherwise the AP-mode scan list would stop refreshing
+-    // whenever the user paused interacting with the config web UI. See
+-    // esp_timer_get_next_alarm_for_wake_up in components/esp_timer/src/esp_timer.c.
+-    esp_timer_create_args_t timer_args = {
+-        .callback = [](void* arg) {
+-            auto* self = static_cast<WifiConfigurationAp*>(arg);
+-            if (!self->is_connecting_) {
+-                esp_wifi_scan_start(nullptr, false);
+-            }
+-        },
+-        .arg = this,
+-        .dispatch_method = ESP_TIMER_TASK,
+-        .name = "wifi_scan_timer",
+-        .skip_unhandled_events = false
+-    };
+-    ESP_ERROR_CHECK(esp_timer_create(&timer_args, &scan_timer_));
++
++    // Deliberately no periodic scanning while the provisioning AP is up.
++    // The AP list is filled once by PreScanAccessPoints() in
++    // StartAccessPoint(), before the SoftAP becomes visible. A scan in
++    // APSTA mode after the AP is up pulls the radio off the AP channel for
++    // ~2 s each time; HTTP page loads and the phone's captive-portal probe
++    // then time out, and iPhone gives up on the login page ("no internet").
+ }
+ 
+ std::string WifiConfigurationAp::GetSsid()
+@@ -136,7 +122,18 @@
+ {
+     // Note: esp_netif_init() and esp_wifi_init() should be called once before calling this method
+     // WiFi driver is initialized by WifiManager::Initialize() and kept alive
+-    
++
++    // Scan the neighbourhood BEFORE the SoftAP becomes visible. Scanning in
++    // APSTA mode after the AP is up takes the radio off the AP channel for
++    // ~2 s per scan; phones then see stalled page loads and the iOS
++    // captive-portal probe times out (no login page pops up).
++    if (PreScanAccessPoints()) {
++        ESP_LOGI(TAG, "Access point list ready with %u networks",
++                 (unsigned)ap_records_.size());
++    } else {
++        ESP_LOGW(TAG, "Pre-scan failed; config UI will show an empty AP list");
++    }
++
+     // Create the default WiFi AP interface
+     ap_netif_ = esp_netif_create_default_wifi_ap();
+ 
+@@ -163,7 +160,8 @@
+     wifi_config.ap.max_connection = 4;
+     wifi_config.ap.authmode = WIFI_AUTH_OPEN;
+ 
+-    // Start the WiFi Access Point
++    // Start the WiFi Access Point. APSTA keeps the station interface alive
++    // so the /submit handler can verify the credentials the user picked.
+     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_APSTA));
+     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &wifi_config));
+     ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
+@@ -220,12 +218,91 @@
+     }
+ }
+ 
++bool WifiConfigurationAp::PreScanAccessPoints()
++{
++    // Fill the AP list before the SoftAP starts. The station interface has to
++    // exist and be started for a scan, so create it exactly the way
++    // WifiStation::Start() does and tear it down again afterwards, like
++    // WifiStation::Stop(). The provisioning AP is not visible yet, so this
++    // scan cannot disturb a phone that is loading the portal page.
++    esp_netif_t* sta_netif = esp_netif_create_default_wifi_sta();
++    if (sta_netif == nullptr) {
++        // Already created by a previous station attempt: reuse it.
++        ESP_LOGW(TAG, "Pre-scan: station netif already exists");
++    }
++    esp_wifi_scan_stop();
++    esp_err_t err = esp_wifi_set_mode(WIFI_MODE_STA);
++    if (err != ESP_OK) {
++        ESP_LOGW(TAG, "Pre-scan: cannot switch to station mode (%s)",
++                 esp_err_to_name(err));
++        return false;
++    }
++    err = esp_wifi_start();
++    if (err != ESP_OK && err != ESP_ERR_WIFI_STATE) {
++        ESP_LOGW(TAG, "Pre-scan: cannot start station mode (%s)",
++                 esp_err_to_name(err));
++        return false;
++    }
++    esp_wifi_set_ps(WIFI_PS_NONE);
++
++    constexpr int kAttempts = 3;
++    wifi_scan_config_t scan_config = {};
++    scan_config.show_hidden = false;
++    bool found_any = false;
++
++    for (int attempt = 1; attempt <= kAttempts; ++attempt) {
++        uint32_t done_before = scan_done_seq_.load();
++        err = esp_wifi_scan_start(&scan_config, false);
++        if (err != ESP_OK) {
++            ESP_LOGW(TAG, "Pre-scan attempt %d/%d: start failed (%s), retrying",
++                     attempt, kAttempts, esp_err_to_name(err));
++            vTaskDelay(pdMS_TO_TICKS(300));
++            continue;
++        }
++        // WIFI_EVENT_SCAN_DONE stores the results and bumps scan_done_seq_.
++        for (int waited_ms = 0; waited_ms < 8000; waited_ms += 10) {
++            if (scan_done_seq_.load() != done_before) {
++                break;
++            }
++            vTaskDelay(pdMS_TO_TICKS(10));
++        }
++        size_t found;
++        {
++            std::lock_guard<std::mutex> lock(mutex_);
++            found = ap_records_.size();
++        }
++        ESP_LOGI(TAG, "Pre-scan attempt %d/%d: %u networks", attempt, kAttempts,
++                 (unsigned)found);
++        if (found > 0) {
++            found_any = true;
++            break;
++        }
++        vTaskDelay(pdMS_TO_TICKS(300));
++    }
++
++    // Tear the temporary station interface down again; the SoftAP is started
++    // in APSTA mode afterwards, exactly like the stock flow.
++    esp_wifi_scan_stop();
++    esp_wifi_stop();
++    if (sta_netif != nullptr) {
++        esp_netif_destroy_default_wifi(sta_netif);
++    }
++    return found_any;
++}
++
+ void WifiConfigurationAp::StartWebServer()
+ {
+     // Start the web server
+     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
+     config.max_uri_handlers = 24;
+     config.uri_match_fn = httpd_uri_match_wildcard;
++    // The portal page is a single ~78 KB HTTP response. Keep the HTTPD task
++    // off the default 4 KB stack, recycle stale browser sockets quickly and
++    // allow a slow phone enough time to drain the response.
++    config.stack_size = 8192;
++    config.max_open_sockets = 7;
++    config.backlog_conn = 5;
++    config.lru_purge_enable = true;
+     // 5G Network takes longer to connect
+     config.recv_wait_timeout = 15;
+     config.send_wait_timeout = 15;
+@@ -236,9 +313,16 @@
+         .uri = "/",
+         .method = HTTP_GET,
+         .handler = [](httpd_req_t *req) -> esp_err_t {
++            int64_t started_us = esp_timer_get_time();
+             httpd_resp_set_hdr(req, "Connection", "close");
+-            httpd_resp_send(req, index_html_start, strlen(index_html_start));
+-            return ESP_OK;
++            httpd_resp_set_hdr(req, "Cache-Control", "no-store");
++            size_t page_len = strlen(index_html_start);
++            esp_err_t send_err = httpd_resp_send(req, index_html_start, page_len);
++            ESP_LOGI(TAG, "Portal GET /: %u bytes in %lld ms (%s)",
++                     (unsigned)page_len,
++                     (long long)((esp_timer_get_time() - started_us) / 1000),
++                     esp_err_to_name(send_err));
++            return send_err;
+         },
+         .user_ctx = NULL
+     };
+@@ -334,8 +418,6 @@
+             httpd_resp_sendstr_chunk(req, support_5g ? "true" : "false");
+             httpd_resp_sendstr_chunk(req, ",\"aps\":[");
+             for (int i = 0; i < this_->ap_records_.size(); i++) {
+-                ESP_LOGI(TAG, "SSID: %s, RSSI: %d, Authmode: %d",
+-                    (char *)this_->ap_records_[i].ssid, this_->ap_records_[i].rssi, this_->ap_records_[i].authmode);
+                 char buf[128];
+                 snprintf(buf, sizeof(buf), "{\"ssid\":\"%s\",\"rssi\":%d,\"authmode\":%d}",
+                     (char *)this_->ap_records_[i].ssid, this_->ap_records_[i].rssi, this_->ap_records_[i].authmode);
+@@ -346,6 +428,8 @@
+             }
+             httpd_resp_sendstr_chunk(req, "]}");
+             httpd_resp_sendstr_chunk(req, NULL);
++            ESP_LOGI(TAG, "Portal GET /scan: %u APs",
++                     (unsigned)this_->ap_records_.size());
+             return ESP_OK;
+         },
+         .user_ctx = this
+@@ -474,6 +558,7 @@
+ 
+     auto captive_portal_handler = [](httpd_req_t *req) -> esp_err_t {
+         auto *this_ = static_cast<WifiConfigurationAp *>(req->user_ctx);
++        ESP_LOGI(TAG, "Captive-portal probe: %s -> 302", req->uri);
+         std::string url = this_->GetWebServerUrl() + "/?lang=" + this_->language_ + "&_=" + std::to_string(esp_timer_get_time());
+         // Set content type to prevent browser warnings
+         httpd_resp_set_type(req, "text/html");
+@@ -852,13 +937,16 @@
+     } else if (event_id == WIFI_EVENT_SCAN_DONE) {
+         std::lock_guard<std::mutex> lock(self->mutex_);
+         uint16_t ap_num = 0;
+-        esp_wifi_scan_get_ap_num(&ap_num);
+-
++        if (esp_wifi_scan_get_ap_num(&ap_num) != ESP_OK) {
++            ap_num = 0;
++        }
+         self->ap_records_.resize(ap_num);
+-        esp_wifi_scan_get_ap_records(&ap_num, self->ap_records_.data());
+-
+-        // 扫描完成，等待10秒后再次扫描
+-        esp_timer_start_once(self->scan_timer_, 10 * 1000000);
++        if (ap_num > 0) {
++            esp_wifi_scan_get_ap_records(&ap_num, self->ap_records_.data());
++            self->ap_records_.resize(ap_num);
++        }
++        // Wake PreScanAccessPoints(); do NOT schedule another scan, see Start().
++        self->scan_done_seq_.fetch_add(1);
+     }
+ }
+ 
+@@ -944,13 +1032,6 @@
+     esp_smartconfig_stop();
+ #endif
+ 
+-    // 停止定时器
+-    if (scan_timer_) {
+-        esp_timer_stop(scan_timer_);
+-        esp_timer_delete(scan_timer_);
+-        scan_timer_ = nullptr;
+-    }
+-
+     // 停止Web服务器
+     if (server_) {
+         httpd_stop(server_);
+--- a/managed_components/78__esp-wifi-connect/include/wifi_configuration_ap.h
++++ b/managed_components/78__esp-wifi-connect/include/wifi_configuration_ap.h
+@@ -6,6 +6,7 @@
+ #include <mutex>
+ #include <memory>
+ #include <functional>
++#include <atomic>
+ 
+ #include <esp_http_server.h>
+ #include <esp_event.h>
+@@ -63,7 +64,10 @@
+     std::string language_;
+     esp_event_handler_instance_t instance_any_id_;
+     esp_event_handler_instance_t instance_got_ip_;
+-    esp_timer_handle_t scan_timer_ = nullptr;
++    // Monotonic counter bumped by the WIFI_EVENT_SCAN_DONE handler so
++    // PreScanAccessPoints() can wait for the driver results without
++    // touching the single-consumption scan result buffer itself.
++    std::atomic<uint32_t> scan_done_seq_{0};
+     bool is_connecting_ = false;
+     esp_netif_t* ap_netif_ = nullptr;
+     std::vector<wifi_ap_record_t> ap_records_;
+@@ -80,6 +84,7 @@
+     // Callbacks
+     std::function<void()> on_exit_requested_;
+ 
++    bool PreScanAccessPoints();
+     void StartAccessPoint();
+     void StartWebServer();
+ 

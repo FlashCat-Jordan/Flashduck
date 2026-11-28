@@ -25,6 +25,7 @@
 #include "power_manager.h"
 #include "system_reset.h"
 #include "wifi_board.h"
+#include "wifi_manager.h"
 
 #define TAG "FlashduckRobot"
 
@@ -337,6 +338,16 @@ private:
 
     void StartNetwork() override {
         WifiBoard::StartNetwork();
+
+        // In config mode the provisioning portal already owns HTTP port 80.
+        // Starting the tuning server here makes httpd fail on the control
+        // socket as well and can make http://192.168.4.1 unreachable on some
+        // phones. Only start the tuning page once we are in station mode.
+        if (WifiManager::GetInstance().IsConfigMode()) {
+            ESP_LOGI(TAG, "配置模式：跳过调参 HTTP 服务，避免与 192.168.4.1 抢占 80 端口");
+            return;
+        }
+
         vTaskDelay(pdMS_TO_TICKS(1000));
         if (web_server_ == nullptr) {
             web_server_ = new FlashduckWebServer();
