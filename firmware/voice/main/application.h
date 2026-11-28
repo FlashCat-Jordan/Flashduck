@@ -97,6 +97,14 @@ public:
     void ToggleChatState();
 
     /**
+     * Called by a board with local voice when the reply sound/animation has
+     * finished. Boards that drop the server TTS audio (Flashduck) use this to
+     * start listening immediately instead of waiting for the server's
+     * "tts stop" event, which only arrives after the whole text reply.
+     */
+    void NotifyLocalSpeechFinished();
+
+    /**
      * Start listening (event-based, thread-safe)
      * Sends MAIN_EVENT_START_LISTENING to be handled in Run()
      */

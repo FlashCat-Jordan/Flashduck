@@ -801,6 +801,20 @@ void Application::DismissAlert() {
 
 void Application::ToggleChatState() { xEventGroupSetBits(event_group_, MAIN_EVENT_TOGGLE_CHAT); }
 
+void Application::NotifyLocalSpeechFinished() {
+    Schedule([this]() {
+        if (GetDeviceState() != kDeviceStateSpeaking) {
+            return;
+        }
+        // The board's local voice (Flashduck quack + mouth animation) is the
+        // whole reply here: the server TTS audio is dropped. Do not wait for
+        // "tts stop" - that only arrives after the complete text reply has
+        // been generated, which would keep the duck from listening.
+        ESP_LOGI(TAG, "Local speech finished, listening now");
+        SetListeningMode(GetDefaultListeningMode());
+    });
+}
+
 void Application::StartListening() { xEventGroupSetBits(event_group_, MAIN_EVENT_START_LISTENING); }
 
 void Application::StopListening() { xEventGroupSetBits(event_group_, MAIN_EVENT_STOP_LISTENING); }

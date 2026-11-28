@@ -10,6 +10,11 @@ class WifiBoard : public Board {
 protected:
     esp_timer_handle_t connect_timer_ = nullptr;
     bool in_config_mode_ = false;
+    // Set as soon as the user asks for the provisioning AP and kept while the
+    // AP runs. TryWifiConnect() must not start the station in that window, or
+    // it would tear down the AP again and leave the UI stuck on "entering
+    // config mode".
+    bool config_mode_requested_ = false;
     NetworkEventCallback network_event_callback_ = nullptr;
 
     virtual std::string GetBoardJson() override;
@@ -30,6 +35,20 @@ protected:
      * Enter WiFi configuration mode
      */
     void StartWifiConfigMode();
+
+    /**
+     * Called right before the provisioning SoftAP is started. Boards must
+     * release anything that occupies HTTP port 80 here (the captive portal
+     * binds it with ESP_ERROR_CHECK, so a port conflict would abort/reboot).
+     */
+    virtual void OnWifiConfigModeEntering() {}
+
+    /**
+     * Called after the provisioning SoftAP was stopped, right before the
+     * station reconnects. Boards can restart services they released in
+     * OnWifiConfigModeEntering().
+     */
+    virtual void OnWifiConfigModeExited() {}
 
     /**
      * WiFi connection timeout callback

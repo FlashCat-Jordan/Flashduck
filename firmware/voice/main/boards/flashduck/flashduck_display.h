@@ -39,6 +39,11 @@ private:
 
     void CreateEye();
     void UpdateEye();
+    // The 3D-printed shell covers everything except the eye opening, so the
+    // provisioning / activation instructions are scrolled inside the eye area
+    // (with the eye itself hidden) instead of in the bottom subtitle.
+    void ShowEyeAreaText(const char* text);
+    void HideEyeAreaText();
     void SetEyeState(EyeState state);
     void ApplyLids(float blink_fraction);
     void ApplyPupil();
@@ -54,6 +59,8 @@ private:
     lv_obj_t* highlight_ = nullptr;
     lv_obj_t* lid_top_ = nullptr;
     lv_obj_t* lid_bottom_ = nullptr;
+    lv_obj_t* eye_text_box_ = nullptr;
+    lv_obj_t* eye_text_label_ = nullptr;
     lv_timer_t* eye_timer_ = nullptr;
 
     uint32_t next_move_ms_ = 0;

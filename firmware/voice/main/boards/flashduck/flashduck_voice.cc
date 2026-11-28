@@ -102,20 +102,20 @@ int MoodFromEmotion(const char* emotion) {
     return DUCK_MOOD_NEUTRAL;
 }
 
-// 播放 + 同步张嘴转脖子。返回 false 表示这次没叫（忙 / 队列占用）。
-bool PlaySoundAt(int index) {
+// 播放 + 同步张嘴转脖子。返回播放时长（ms），0 表示这次没叫（忙 / 队列占用）。
+int PlaySoundAt(int index) {
     const DuckSound& sound = kSounds[index];
 
     if (PlaybackBusy()) {
         ESP_LOGD(TAG, "上一段声音还没播完，跳过 %s", sound.name);
-        return false;
+        return 0;
     }
 
     const int style = PickGestureStyle();
     if (!FlashduckSpeakGesture(style, sound.duration_ms, current_mood, esp_random())) {
         // 动作队列被占（正在走路/做动作）：不放声音，避免“只出声不动嘴”。
         ESP_LOGD(TAG, "动作队列忙，跳过 %s", sound.name);
-        return false;
+        return 0;
     }
 
     Application::GetInstance().GetAudioService().PlaySound(sound.ogg);
@@ -123,7 +123,29 @@ bool PlaySoundAt(int index) {
     last_play_ms = NowMs();
     ESP_LOGI(TAG, "鸭叫: %s (%dms), 张嘴 #%d, 脖子情绪 %d", sound.name, sound.duration_ms, style,
              current_mood);
-    return true;
+    return sound.duration_ms;
+}
+
+// 回复的鸭叫放完后，通知应用直接进入聆听（不再等服务端“文字说完”的 tts stop）。
+esp_timer_handle_t speech_end_timer = nullptr;
+
+void ScheduleSpeechEnd(int duration_ms) {
+    constexpr int kTailMs = 250;  // 让最后一下嘴/脖子收个尾
+    if (speech_end_timer == nullptr) {
+        esp_timer_create_args_t timer_args = {
+            .callback =
+                [](void*) { Application::GetInstance().NotifyLocalSpeechFinished(); },
+            .arg = nullptr,
+            .dispatch_method = ESP_TIMER_TASK,
+            .name = "duck_speech_end",
+            .skip_unhandled_events = true,
+        };
+        if (esp_timer_create(&timer_args, &speech_end_timer) != ESP_OK) {
+            return;
+        }
+    }
+    esp_timer_stop(speech_end_timer);
+    esp_timer_start_once(speech_end_timer, static_cast<uint64_t>(duration_ms + kTailMs) * 1000);
 }
 
 int FindByName(const char* name) {
@@ -147,7 +169,11 @@ void FlashduckVoiceOnSpeaking() {
     if (index == last_index && kSoundCount > 1) {
         index = (index + 1 + static_cast<int>(esp_random() % (kSoundCount - 1))) % kSoundCount;
     }
-    PlaySoundAt(index);
+    const int played_ms = PlaySoundAt(index);
+    if (played_ms > 0) {
+        // 这一声就是它的“回复”；放完立刻进入聆听，不等服务端文字结束。
+        ScheduleSpeechEnd(played_ms);
+    }
 }
 
 void FlashduckVoiceOnEmotion(const char* emotion) {

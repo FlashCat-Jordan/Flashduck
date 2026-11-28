@@ -98,6 +98,14 @@ void WifiBoard::StartNetwork() {
 }
 
 void WifiBoard::TryWifiConnect() {
+    auto& wifi_manager = WifiManager::GetInstance();
+    // Never start the station while the provisioning AP is requested or
+    // already running: starting it would stop the config AP again.
+    if (config_mode_requested_ || wifi_manager.IsConfigMode()) {
+        ESP_LOGI(TAG, "Skip station start: WiFi config mode requested/active");
+        return;
+    }
+
     auto& ssid_manager = SsidManager::GetInstance();
     bool have_ssid = !ssid_manager.GetSsidList().empty();
 
@@ -142,6 +150,8 @@ void WifiBoard::OnNetworkEvent(NetworkEvent event, const std::string& data) {
         case NetworkEvent::WifiConfigModeExit:
             ESP_LOGI(TAG, "WiFi config mode exited");
             in_config_mode_ = false;
+            config_mode_requested_ = false;
+            OnWifiConfigModeExited();
             // Try to connect with the new credentials
             TryWifiConnect();
             break;
@@ -161,6 +171,10 @@ void WifiBoard::SetNetworkEventCallback(NetworkEventCallback callback) {
 
 void WifiBoard::OnWifiConnectTimeout(void* arg) {
     auto* board = static_cast<WifiBoard*>(arg);
+    if (board->config_mode_requested_ || WifiManager::GetInstance().IsConfigMode()) {
+        ESP_LOGI(TAG, "WiFi connection timeout ignored: config mode requested/active");
+        return;
+    }
     ESP_LOGW(TAG, "WiFi connection timeout, entering config mode");
 
     WifiManager::GetInstance().StopStation();
@@ -168,70 +182,102 @@ void WifiBoard::OnWifiConnectTimeout(void* arg) {
 }
 
 void WifiBoard::StartWifiConfigMode() {
-    in_config_mode_ = true;
-    // Transition to wifi configuring state
-    Application::GetInstance().SetDeviceState(kDeviceStateWifiConfiguring);
-#ifdef CONFIG_USE_HOTSPOT_WIFI_PROVISIONING
+    auto& app = Application::GetInstance();
     auto& wifi_manager = WifiManager::GetInstance();
 
+    in_config_mode_ = true;
+    config_mode_requested_ = true;
+
+    // Give the board a chance to release HTTP port 80 (the tuning page) before
+    // the captive portal binds it.
+    OnWifiConfigModeEntering();
+
+    ESP_LOGI(TAG, "Starting WiFi config AP");
+#ifdef CONFIG_USE_HOTSPOT_WIFI_PROVISIONING
     wifi_manager.StartConfigAp();
-
-    // Show config prompt after a short delay
-    Application::GetInstance().Schedule([&wifi_manager]() {
-        std::string hint = Lang::Strings::CONNECT_TO_HOTSPOT;
-        hint += wifi_manager.GetApSsid();
-        hint += Lang::Strings::ACCESS_VIA_BROWSER;
-        hint += wifi_manager.GetApWebUrl();
-
-        Application::GetInstance().Alert(Lang::Strings::WIFI_CONFIG_MODE, hint.c_str(), "gear", Lang::Sounds::OGG_WIFICONFIG);
-    });
+    if (!wifi_manager.IsConfigMode()) {
+        // Do not leave the device sitting in a "half" config mode: reboot and
+        // retry from a clean state instead of showing a dead portal hint.
+        ESP_LOGE(TAG, "Failed to start WiFi config AP, rebooting to recover");
+        app.Schedule([&app]() { app.Reboot(); });
+        return;
+    }
 #elif CONFIG_USE_ESP_BLUFI_WIFI_PROVISIONING
     auto &blufi = Blufi::GetInstance();
     // initialize esp-blufi protocol
     blufi.init();
 #endif
+
+    // The AP is up now; only now switch the application to the configuring
+    // state so the screen never claims "entering config mode" unless it was
+    // really entered.
+    app.SetDeviceState(kDeviceStateWifiConfiguring);
+
+#ifdef CONFIG_USE_HOTSPOT_WIFI_PROVISIONING
+    // Show the provisioning hint once the AP is really up.
+    app.Schedule([&wifi_manager]() {
+        std::string hint = Lang::Strings::CONNECT_TO_HOTSPOT;
+        hint += wifi_manager.GetApSsid();
+        hint += Lang::Strings::ACCESS_VIA_BROWSER;
+        hint += wifi_manager.GetApWebUrl();
+
+        Application::GetInstance().Alert(Lang::Strings::WIFI_CONFIG_MODE, hint.c_str(), "gear",
+                                          Lang::Sounds::OGG_WIFICONFIG);
+    });
+#endif
 }
 
 void WifiBoard::EnterWifiConfigMode() {
-    ESP_LOGI(TAG, "EnterWifiConfigMode called");
-    GetDisplay()->ShowNotification(Lang::Strings::ENTERING_WIFI_CONFIG_MODE);
-
     auto& app = Application::GetInstance();
+    auto& wifi_manager = WifiManager::GetInstance();
     auto state = app.GetDeviceState();
 
-    if (state == kDeviceStateSpeaking || state == kDeviceStateNotifying ||
-        state == kDeviceStateListening || state == kDeviceStateIdle) {
-        // Reset protocol (close audio channel, reset protocol)
-        Application::GetInstance().ResetProtocol();
+    ESP_LOGI(TAG, "EnterWifiConfigMode called (state=%d, requested=%d)",
+             static_cast<int>(state), static_cast<int>(config_mode_requested_));
 
-        xTaskCreate([](void* arg) {
-            auto* board = static_cast<WifiBoard*>(arg);
-
-            // Wait for 1 second to allow speaking to finish gracefully
-            vTaskDelay(pdMS_TO_TICKS(1000));
-
-            // Stop any ongoing connection attempt
-            esp_timer_stop(board->connect_timer_);
-            WifiManager::GetInstance().StopStation();
-
-            // Enter config mode
-            board->StartWifiConfigMode();
-
-            vTaskDelete(NULL);
-        }, "wifi_cfg_delay", 4096, this, 2, NULL);
+    // Already in/entering config mode: nothing to do.
+    if (config_mode_requested_ || wifi_manager.IsConfigMode()) {
+        ESP_LOGI(TAG, "WiFi config mode already requested/active");
         return;
     }
 
-    if (state != kDeviceStateStarting) {
-        ESP_LOGE(TAG, "EnterWifiConfigMode called but device state is not starting or speaking, device state: %d", state);
+    // Too early (before Application::Initialize) or too late (upgrading).
+    if (state == kDeviceStateUnknown || state == kDeviceStateFatalError ||
+        state == kDeviceStateUpgrading) {
+        ESP_LOGW(TAG, "Ignoring WiFi config request in state %d", static_cast<int>(state));
         return;
     }
 
-    // Stop any ongoing connection attempt
-    esp_timer_stop(connect_timer_);
-    WifiManager::GetInstance().StopStation();
+    // Flag it synchronously so a concurrent TryWifiConnect() cannot start the
+    // station behind our back.
+    config_mode_requested_ = true;
+    GetDisplay()->ShowNotification(Lang::Strings::ENTERING_WIFI_CONFIG_MODE);
 
-    StartWifiConfigMode();
+    // Leave any active conversation/activation cleanly, then go idle so the
+    // transition to the configuring state is always legal.
+    app.ResetProtocol();
+    if (state != kDeviceStateIdle && state != kDeviceStateStarting) {
+        app.SetDeviceState(kDeviceStateIdle);
+    }
+
+    xTaskCreate([](void* arg) {
+        auto* board = static_cast<WifiBoard*>(arg);
+        auto& wifi_manager = WifiManager::GetInstance();
+
+        // Very early presses can arrive before WifiManager::Initialize();
+        // wait for it (max 5 s) instead of silently doing nothing.
+        for (int i = 0; i < 200 && !wifi_manager.IsInitialized(); ++i) {
+            vTaskDelay(pdMS_TO_TICKS(25));
+        }
+        // Let audio/protocol teardown and an in-flight station scan settle.
+        vTaskDelay(pdMS_TO_TICKS(400));
+
+        esp_timer_stop(board->connect_timer_);
+        wifi_manager.StopStation();
+        board->StartWifiConfigMode();
+
+        vTaskDelete(NULL);
+    }, "wifi_cfg_delay", 4096, this, 2, NULL);
 }
 
 bool WifiBoard::IsInWifiConfigMode() const {

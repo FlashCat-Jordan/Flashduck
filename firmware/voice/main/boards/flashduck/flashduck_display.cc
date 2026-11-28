@@ -2,6 +2,8 @@
 
 #include "flashduck_voice.h"
 
+#include "application.h"
+
 #include <esp_log.h>
 #include <esp_random.h>
 
@@ -99,7 +101,12 @@ void FlashduckDisplay::SetupUI() {
     }
 
     // 顶部只保留电池/网络等图标，状态文字全部交给眼睛表达。
+    // Clear the base class' initial "Initializing..." text: the notification
+    // timer in LvglDisplay un-hides status_label_ when a notification expires,
+    // and an empty label is invisible (otherwise it shows a stale
+    // "正在初始化..." during config mode).
     if (status_label_ != nullptr) {
+        lv_label_set_text(status_label_, "");
         lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
     }
 
@@ -126,6 +133,7 @@ void FlashduckDisplay::HideStatusLabel() {
         return;
     }
     DisplayLockGuard lock(this);
+    lv_label_set_text(status_label_, "");
     lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -135,6 +143,15 @@ void FlashduckDisplay::SetStatus(const char* status) {
     }
     // 顶部不再显示任何状态文字；所有状态都映射成眼睛神态。
     HideStatusLabel();
+
+    // Provisioning / activation instructions are shown inside the eye opening
+    // (the printed shell only exposes the eye). Leaving those states brings
+    // the eye back.
+    const bool eye_text_state = strcmp(status, Lang::Strings::WIFI_CONFIG_MODE) == 0 ||
+                                strcmp(status, Lang::Strings::ACTIVATION) == 0;
+    if (!eye_text_state) {
+        HideEyeAreaText();
+    }
 
     if (IsClockText(status) || StartsWithVersion(status) || IsSystemUserAgent(status)) {
         return;
@@ -277,7 +294,28 @@ void FlashduckDisplay::SetChatMessage(const char* role, const char* content) {
         IsSystemUserAgent(content)) {
         return;
     }
+
+    // The duck never speaks with a human voice and the printed shell hides the
+    // screen, so conversation text (user STT / assistant replies) is not shown
+    // at all.
+    if (role != nullptr &&
+        (strcmp(role, "assistant") == 0 || strcmp(role, "user") == 0)) {
+        SpiLcdDisplay::SetChatMessage(role, "");
+        return;
+    }
+
     SpiLcdDisplay::SetChatMessage(role, content);
+
+    // During provisioning/activation the shell hides the bottom subtitle, so
+    // mirror those system hints into the eye opening instead.
+    if (role != nullptr && strcmp(role, "system") == 0) {
+        auto state = Application::GetInstance().GetDeviceState();
+        if (state == kDeviceStateWifiConfiguring || state == kDeviceStateActivating) {
+            ShowEyeAreaText(content);
+        } else {
+            HideEyeAreaText();
+        }
+    }
 }
 
 bool FlashduckDisplay::SetEmotion(const char* emotion) {
@@ -415,6 +453,85 @@ void FlashduckDisplay::CreateEye() {
 
     lv_obj_move_foreground(lid_top_);
     lv_obj_move_foreground(lid_bottom_);
+    if (status_bar_ != nullptr) {
+        lv_obj_move_foreground(status_bar_);
+    }
+
+    // Text overlay occupying the eye opening. Used for provisioning/activation
+    // instructions because the printed shell hides the rest of the screen.
+    eye_text_box_ = lv_obj_create(screen);
+    lv_obj_set_size(eye_text_box_, kRootSize + 40, kRootSize);
+    lv_obj_align(eye_text_box_, LV_ALIGN_TOP_MID, 0, kEyeTop);
+    lv_obj_set_style_bg_opa(eye_text_box_, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(eye_text_box_, 0, 0);
+    lv_obj_set_style_pad_all(eye_text_box_, 0, 0);
+    lv_obj_clear_flag(eye_text_box_, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(eye_text_box_, LV_OBJ_FLAG_HIDDEN);
+
+    eye_text_label_ = lv_label_create(eye_text_box_);
+    lv_obj_set_width(eye_text_label_, kRootSize + 32);
+    lv_label_set_long_mode(eye_text_label_, LV_LABEL_LONG_SCROLL_CIRCULAR);
+    lv_obj_set_style_text_align(eye_text_label_, LV_TEXT_ALIGN_CENTER, 0);
+    // Pure white for maximum contrast behind the small eye opening (the
+    // inherited theme color looked washed-out/gray in the shell).
+    lv_obj_set_style_text_color(eye_text_label_, lv_color_white(), 0);
+    lv_obj_set_style_text_opa(eye_text_label_, LV_OPA_COVER, 0);
+    // Do NOT set an explicit font here: LvglDisplay::SetTextFont() replaces the
+    // theme font (assets apply a .cbin font), and any raw lv_font_t pointer
+    // captured earlier becomes dangling - rendering then jumps into freed
+    // memory and panics. Inheriting from the screen keeps us on the current
+    // theme font automatically.
+    lv_obj_center(eye_text_label_);
+
+    // Slow horizontal circular scroll, same mechanism as the lcd_display chat
+    // subtitle but sized for the small eye opening.
+    static lv_anim_t scroll_anim;
+    lv_anim_init(&scroll_anim);
+    lv_anim_set_delay(&scroll_anim, 800);
+    lv_anim_set_repeat_count(&scroll_anim, LV_ANIM_REPEAT_INFINITE);
+    lv_obj_set_style_anim(eye_text_label_, &scroll_anim, LV_PART_MAIN);
+    lv_obj_set_style_anim_duration(eye_text_label_, lv_anim_speed_clamped(50, 300, 60000),
+                                   LV_PART_MAIN);
+}
+
+void FlashduckDisplay::ShowEyeAreaText(const char* text) {
+    if (eye_text_box_ == nullptr || eye_text_label_ == nullptr) {
+        return;
+    }
+    if (text == nullptr || text[0] == '\0') {
+        HideEyeAreaText();
+        return;
+    }
+    DisplayLockGuard lock(this);
+    lv_label_set_text(eye_text_label_, text);
+    if (eye_root_ != nullptr) {
+        lv_obj_add_flag(eye_root_, LV_OBJ_FLAG_HIDDEN);
+    }
+    lv_obj_remove_flag(eye_text_box_, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(eye_text_box_);
+    if (status_bar_ != nullptr) {
+        lv_obj_move_foreground(status_bar_);
+    }
+    if (eye_timer_ != nullptr) {
+        lv_timer_pause(eye_timer_);
+    }
+}
+
+void FlashduckDisplay::HideEyeAreaText() {
+    DisplayLockGuard lock(this);
+    if (eye_text_box_ != nullptr) {
+        lv_obj_add_flag(eye_text_box_, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (eye_text_label_ != nullptr) {
+        lv_label_set_text(eye_text_label_, "");
+    }
+    if (eye_root_ != nullptr) {
+        lv_obj_remove_flag(eye_root_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(eye_root_);
+    }
+    if (eye_timer_ != nullptr) {
+        lv_timer_resume(eye_timer_);
+    }
     if (status_bar_ != nullptr) {
         lv_obj_move_foreground(status_bar_);
     }

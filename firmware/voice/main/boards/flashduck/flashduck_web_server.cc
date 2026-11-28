@@ -496,3 +496,13 @@ bool FlashduckWebServer::Start() {
     }
     return true;
 }
+
+void FlashduckWebServer::Stop() {
+    if (server_ == nullptr) {
+        return;
+    }
+    ESP_LOGI(TAG, "停止调参页面 HTTP 服务（端口 %d）", port_);
+    httpd_stop(server_);
+    server_ = nullptr;
+    port_ = 0;
+}

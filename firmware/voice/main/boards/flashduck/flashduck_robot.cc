@@ -326,36 +326,85 @@ private:
     void InitializeButtons() {
         boot_button_.OnClick([this]() {
             auto& app = Application::GetInstance();
-            if (app.GetDeviceState() == kDeviceStateStarting) {
+            auto state = app.GetDeviceState();
+            // While the device is still starting up / connecting / activating,
+            // a BOOT click means "I want to configure Wi-Fi" instead of
+            // "start a chat".
+            if (state == kDeviceStateStarting || state == kDeviceStateConnecting ||
+                state == kDeviceStateActivating) {
                 EnterWifiConfigMode();
                 return;
             }
             app.ToggleChatState();
         });
+
+        // Long press (~3 s) enters config mode at any time. This is the
+        // reliable way to re-provision after Wi-Fi has already been saved,
+        // without racing against the very short "scanning" window at boot.
+        boot_button_.OnLongPress([this]() {
+            auto& app = Application::GetInstance();
+            if (app.GetDeviceState() != kDeviceStateWifiConfiguring) {
+                EnterWifiConfigMode();
+            }
+        });
     }
 
     void InitializeFlashduckController() { ::InitializeFlashduckController(hw_config_); }
+
+    void EnsureTuningWebServer() {
+        if (web_server_ != nullptr) {
+            return;
+        }
+        // The provisioning portal owns port 80; keep the port free for it.
+        if (WifiManager::GetInstance().IsConfigMode()) {
+            return;
+        }
+        web_server_ = new FlashduckWebServer();
+        if (!web_server_->Start()) {
+            delete web_server_;
+            web_server_ = nullptr;
+        }
+    }
+
+    // The tuning page owns HTTP port 80 in station mode, and the provisioning
+    // portal needs the same port. Release it before the portal starts,
+    // otherwise httpd_start() fails and aborts (the device reboots when the
+    // user enters config mode from a running duck).
+    void OnWifiConfigModeEntering() override {
+        if (web_server_ == nullptr) {
+            return;
+        }
+        ESP_LOGI(TAG, "进入配网模式：停止调参 HTTP 服务，释放 80 端口");
+        web_server_->Stop();
+        delete web_server_;
+        web_server_ = nullptr;
+    }
+
+    // Back in station mode: restart the tuning page.
+    void OnWifiConfigModeExited() override {
+        if (web_server_ != nullptr) {
+            return;
+        }
+        Application::GetInstance().Schedule([this]() {
+            if (web_server_ == nullptr && !WifiManager::GetInstance().IsConfigMode()) {
+                EnsureTuningWebServer();
+            }
+        });
+    }
 
     void StartNetwork() override {
         WifiBoard::StartNetwork();
 
         // In config mode the provisioning portal already owns HTTP port 80.
-        // Starting the tuning server here makes httpd fail on the control
-        // socket as well and can make http://192.168.4.1 unreachable on some
-        // phones. Only start the tuning page once we are in station mode.
+        // Starting the tuning server here would make the portal httpd fail.
+        // Only start the tuning page once we are in station mode.
         if (WifiManager::GetInstance().IsConfigMode()) {
             ESP_LOGI(TAG, "配置模式：跳过调参 HTTP 服务，避免与 192.168.4.1 抢占 80 端口");
             return;
         }
 
         vTaskDelay(pdMS_TO_TICKS(1000));
-        if (web_server_ == nullptr) {
-            web_server_ = new FlashduckWebServer();
-            if (!web_server_->Start()) {
-                delete web_server_;
-                web_server_ = nullptr;
-            }
-        }
+        EnsureTuningWebServer();
     }
 
 public:
@@ -424,7 +473,7 @@ private:
 
 public:
     FlashduckRobot()
-        : boot_button_(BOOT_BUTTON_GPIO),
+        : boot_button_(BOOT_BUTTON_GPIO, false, /*long_press_time=*/3000),
           audio_codec_(nullptr),
           i2c_bus_(nullptr),
           camera_(nullptr),
