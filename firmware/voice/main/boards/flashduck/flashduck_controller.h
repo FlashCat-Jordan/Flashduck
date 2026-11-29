@@ -18,6 +18,10 @@ void FlashduckStartWalk(int steps, int speed, int direction, int hip_offset, int
                         int foot_amp, int phase_deg, int head_swing);
 void FlashduckStop();
 
+// 网页控制台的动作按钮：按名字执行一个已知动作（walk/turn 用 NVS 保存的默认步态）。
+// 返回 false 表示动作名无效，或这台机器没有对应的脖子/嘴巴舵机。
+bool FlashduckRunNamedAction(const char* action, int steps, int speed, int direction, int amount);
+
 // 叫声同步：嘴巴（style 张法）+ 脖子（mood 情绪）一起动，铺满 duration_ms。
 // 低优先级：真指令入队时会提前收场；有指令在等时直接返回 false。
 bool FlashduckSpeakGesture(int style, int duration_ms, int mood, uint32_t seed = 1);

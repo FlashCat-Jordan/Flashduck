@@ -25,7 +25,7 @@ const char kHtml[] = R"HTML(<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Flashduck 步态调参</title>
+<title>Flashduck 控制台</title>
 <style>
   :root {
     --bg: #0b1220;
@@ -79,6 +79,11 @@ const char kHtml[] = R"HTML(<!doctype html>
   input[type=range]::-moz-range-progress { height: 10px; border-radius: 99px; background: var(--accent); }
   input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 5px solid var(--accent); }
   .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+  .sec { margin: 24px 4px 8px; font-size: 14px; font-weight: 800; color: var(--accent2); letter-spacing: .6px; }
+  .pad { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .pad .wide { grid-column: 1 / -1; }
+  .acts { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 9px; }
+  .acts button { padding: 13px 6px; font-size: 13.5px; font-weight: 700; }
   button {
     border: 0; border-radius: 14px; padding: 15px 12px; font-size: 15px; font-weight: 750;
     color: #10151f; background: var(--accent); cursor: pointer; transition: transform .06s ease, opacity .15s ease;
@@ -99,50 +104,91 @@ const char kHtml[] = R"HTML(<!doctype html>
   details { margin-top: 16px; color: var(--muted); font-size: 13px; line-height: 1.65; }
   details summary { color: var(--text); font-weight: 650; cursor: pointer; padding: 8px 0; }
   .note { color: var(--muted); font-size: 12px; margin: 10px 4px 0; line-height: 1.6; }
-  @media (max-width: 380px) { .actions { grid-template-columns: 1fr; } }
+  @media (max-width: 380px) { .actions { grid-template-columns: 1fr; } .pad, .acts { grid-template-columns: 1fr 1fr; } }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <h1>Flashduck <span>步态调参</span></h1>
-    <div class="sub">拖动滑块，点“向前走 5 步”立即测试。参数只影响下一次测试，不会打断正在执行的动作。</div>
+    <h1>Flashduck <span>控制台</span></h1>
+    <div class="sub">遥控走路、点按钮触发已知动作，或微调步态参数。动作按队列顺序执行；走路/转身使用机器人保存的默认步态。</div>
   </header>
 
+  <div class="sec">遥控器</div>
   <div class="card">
-    <div class="row"><div class="label">双脚内收</div><div class="value"><span id="hip_offset_v">25</span>°</div></div>
-    <div class="hint">让两只脚往身体中间收，收窄支撑面。当前推荐 25°（本版上限）；脚碰脚就减小。</div>
-    <input id="hip_offset" type="range" min="0" max="25" step="1" value="25">
+    <div class="pad">
+      <button class="ghost" onclick="drive('turn', 1)">◀ 左转</button>
+      <button class="ghost" onclick="drive('walk', 1)">▲ 前进</button>
+      <button class="ghost" onclick="drive('turn', -1)">右转 ▶</button>
+      <button class="ghost" onclick="drive('walk', -1)">▼ 后退</button>
+      <button class="danger wide" onclick="stopWalk()">■ 停止 / 回正</button>
+    </div>
+    <div class="hint" style="margin-top:12px">每点一次：前进/后退走 2 步、左转/右转 1 下；可以连点连续走，点停止立刻收住。走路/转身使用下方保存的默认步态。</div>
+  </div>
+
+  <div class="sec">动作</div>
+  <div class="card">
+    <div class="acts">
+      <button class="ghost" onclick="act('jump')">跳一下</button>
+      <button class="ghost" onclick="act('swing')">左右摇摆</button>
+      <button class="ghost" onclick="act('updown')">蹲一蹲</button>
+      <button class="ghost" onclick="act('happy_waddle')">开心走两步</button>
+      <button class="ghost" onclick="act('dance')">跳个鸭舞</button>
+      <button class="ghost" onclick="act('stretch')">伸懒腰</button>
+      <button class="ghost" onclick="act('peck')">啄一啄</button>
+      <button class="ghost" onclick="act('sit')">坐下</button>
+      <button class="ghost" onclick="act('home')">站起来 / 回正</button>
+      <button class="ghost" onclick="act('head_turn', {direction: 1})">向左看</button>
+      <button class="ghost" onclick="act('head_turn', {direction: -1})">向右看</button>
+      <button class="ghost" onclick="act('head_turn', {direction: 0})">头回正</button>
+      <button class="ghost" onclick="act('head_shake')">摇摇头</button>
+      <button class="ghost" onclick="act('look_around')">环顾四周</button>
+      <button class="ghost" onclick="act('quack')">叫两声</button>
+      <button class="ghost" onclick="act('chatter')">咂咂嘴</button>
+      <button class="ghost" onclick="act('curious')">好奇看看</button>
+      <button class="ghost" onclick="act('preen')">理理毛</button>
+      <button class="ghost" onclick="act('yawn')">打个哈欠</button>
+      <button class="ghost" onclick="act('sleepy')">困了</button>
+    </div>
+    <div class="hint" style="margin-top:12px">动作按顺序排队；走路/做动作时点“停止 / 回正”可以立刻收住。脖子/嘴巴动作需要摄像头版（带脖子+嘴巴舵机）。</div>
+  </div>
+
+  <div class="sec">步态微调（进阶）</div>
+
+  <div class="card">
+    <div class="row"><div class="label">双脚内收</div><div class="value"><span id="hip_offset_v">0</span>°</div></div>
+    <div class="hint">让两只脚往身体中间收，收窄支撑面。0° 是官方默认；脚碰脚就减小。</div>
+    <input id="hip_offset" type="range" min="0" max="25" step="1" value="0">
   </div>
 
   <div class="card">
-    <div class="row"><div class="label">身体左右摆幅</div><div class="value"><span id="hip_amp_v">44</span>°</div></div>
+    <div class="row"><div class="label">身体左右摆幅</div><div class="value"><span id="hip_amp_v">30</span>°</div></div>
     <div class="hint">髋部左右换重心的幅度。摆动脚抬不起来就加大；身体晃太厉害/舵机吃力就减小。</div>
-    <input id="hip_amp" type="range" min="15" max="50" step="1" value="44">
+    <input id="hip_amp" type="range" min="15" max="50" step="1" value="30">
   </div>
 
   <div class="card">
-    <div class="row"><div class="label">脚踝摆幅 / 步幅</div><div class="value"><span id="foot_amp_v">34</span>°</div></div>
+    <div class="row"><div class="label">脚踝摆幅 / 步幅</div><div class="value"><span id="foot_amp_v">29</span>°</div></div>
     <div class="hint">决定一步迈多大。脚打滑、拍地、顶限位就减小。</div>
-    <input id="foot_amp" type="range" min="15" max="50" step="1" value="34">
+    <input id="foot_amp" type="range" min="15" max="50" step="1" value="29">
   </div>
 
   <div class="card">
     <div class="row"><div class="label">抬脚时序</div><div class="value"><span id="phase_deg_v">108</span>°</div></div>
-    <div class="hint">90° 是官方套件默认。宽站距可试 100~110°，让脚先抬起再往前推。</div>
+    <div class="hint">108° 是当前默认（官方套件原版为 90°）。让脚先抬起再往前推；顶限位就减小。</div>
     <input id="phase_deg" type="range" min="60" max="120" step="1" value="108">
   </div>
 
   <div class="card">
-    <div class="row"><div class="label">每一步时间</div><div class="value"><span id="speed_v">600</span> ms</div></div>
-    <div class="hint">数值越大越慢。当前推荐 600ms；如果舵机发热、抖动或低电量掉步，再放慢到 700~800ms。</div>
-    <input id="speed" type="range" min="400" max="2000" step="50" value="600">
+    <div class="row"><div class="label">每一步时间</div><div class="value"><span id="speed_v">700</span> ms</div></div>
+    <div class="hint">当前默认 700ms，数值越大越慢；如果舵机发热、抖动或低电量掉步，再放慢到 800ms。</div>
+    <input id="speed" type="range" min="400" max="2000" step="50" value="700">
   </div>
 
   <div class="card">
-    <div class="row"><div class="label">走路时脖子摆动</div><div class="value"><span id="head_swing_v">24</span>°</div></div>
-    <div class="hint">0 表示走路时不摆头；想让鸭子边走边看可以加到 10~25°。</div>
-    <input id="head_swing" type="range" min="0" max="90" step="1" value="24">
+    <div class="row"><div class="label">走路时脖子摆动</div><div class="value"><span id="head_swing_v">3</span>°</div></div>
+    <div class="hint">3° 是当前默认；0 表示走路时不摆头，想让鸭子边走边看可以加到 10~25°。</div>
+    <input id="head_swing" type="range" min="0" max="90" step="1" value="3">
   </div>
 
   <button class="save" onclick="saveDefaults()">保存为默认（写入机器人）</button>
@@ -162,16 +208,16 @@ const char kHtml[] = R"HTML(<!doctype html>
     <p><b>双脚内收</b>：把脚往身体中间收。腿间距越宽，越需要一点内收，否则两只脚都吃地，只能蹭。</p>
     <p><b>身体左右摆幅</b>：让身体把重心移到支撑脚上方。抬不起脚就加，晃得太厉害就减。</p>
     <p><b>脚踝摆幅</b>：真正决定步幅。太大反而打滑，先保证脚能干净离地。</p>
-    <p><b>抬脚时序</b>：髋和脚的配合时机。90° 是原版，100~110° 往往更适合宽站距。</p>
+    <p><b>抬脚时序</b>：髋和脚的配合时机。108° 是当前默认，官方套件原版 90°。</p>
     <p><b>每一步时间</b>：一步走多久。宽站距需要更多换重心时间，所以先慢后快。</p>
     <p><b>脖子摆动</b>：只影响走路时的头部动作，不影响腿。</p>
   </details>
-  <div class="note">这是局域网页面，仅在机器人当前 WiFi 内可访问。调参不会写入固件，刷新页面会保留上次拖动值。</div>
+  <div class="note">这是局域网页面，仅在机器人当前 WiFi 内可访问。遥控/动作和语音指令走同一个动作队列；调参只影响下一次「试走」或保存后的默认值。</div>
 </div>
 
 <script>
-const FALLBACK = { hip_offset: 25, hip_amp: 44, foot_amp: 34, phase_deg: 108, speed: 600, head_swing: 24 };
-const ORIGINAL = { hip_offset: 0, hip_amp: 30, foot_amp: 30, phase_deg: 90, speed: 700, head_swing: 0 };
+const FALLBACK = { hip_offset: 0, hip_amp: 30, foot_amp: 29, phase_deg: 108, speed: 700, head_swing: 3 };
+const ORIGINAL = { hip_offset: 0, hip_amp: 30, foot_amp: 29, phase_deg: 108, speed: 700, head_swing: 3 };
 const KEYS = Object.keys(FALLBACK);
 let busy = false;
 
@@ -243,6 +289,43 @@ async function testWalk(direction) {
     setStatus('<b>发送失败：</b>' + e.message + '。检查页面是否仍连着机器人 WiFi。');
   }
   setTimeout(() => { busy = false; setButtons(true); pollStatus(); }, Math.max(3500, p.speed * 5 + 2500));
+}
+
+const ACTION_LABEL = {
+  walk: '走路', turn: '转身', jump: '跳一下', swing: '左右摇摆', updown: '蹲一蹲',
+  sit: '坐下', home: '站起来', happy_waddle: '开心走两步', dance: '跳个鸭舞', stretch: '伸懒腰',
+  peck: '啄一啄', head_turn: '转头', head_shake: '摇摇头', look_around: '环顾四周',
+  quack: '叫两声', chatter: '咂咂嘴', curious: '好奇看看', preen: '理理毛', yawn: '打了个哈欠',
+  sleepy: '困了'
+};
+let actBusy = false;
+
+async function sendAction(name, extra) {
+  if (actBusy) return;
+  actBusy = true;
+  const body = Object.assign({ action: name, steps: 2, speed: 700, direction: 1, amount: 30 }, extra || {});
+  setStatus('<b>正在下发：' + (ACTION_LABEL[name] || name) + '…</b>');
+  try {
+    const res = await fetch('/api/action', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+    setStatus('<b>已下发：' + (ACTION_LABEL[name] || name) + '</b>。看它动作有没有被卡住，需要收住就点「停止 / 回正」。');
+  } catch (e) {
+    setStatus('<b>下发失败：</b>' + e.message + '。检查页面是否仍连着机器人 WiFi。');
+  }
+  setTimeout(() => { actBusy = false; }, 500);
+}
+
+function drive(action, direction) {
+  sendAction(action, { direction: direction, steps: action === 'turn' ? 1 : 2 });
+}
+
+function act(name, extra) {
+  sendAction(name, extra);
 }
 
 async function stopWalk() {
@@ -366,6 +449,35 @@ esp_err_t StatusHandler(httpd_req_t* req) {
     return SendJson(req, FlashduckIsMoving() ? "{\"moving\":true}" : "{\"moving\":false}");
 }
 
+// 遥控/动作按钮：{"action":"walk|turn|jump|...","steps":2,"speed":700,"direction":1,"amount":30}
+esp_err_t ActionHandler(httpd_req_t* req) {
+    char body[256];
+    int len = httpd_req_recv(req, body, sizeof(body) - 1);
+    if (len <= 0) {
+        return SendError(req, "empty body");
+    }
+    body[len] = '\0';
+
+    cJSON* root = cJSON_Parse(body);
+    if (root == nullptr) {
+        return SendError(req, "invalid json");
+    }
+
+    const cJSON* action_item = cJSON_GetObjectItemCaseSensitive(root, "action");
+    std::string action = cJSON_IsString(action_item) ? action_item->valuestring : "";
+    int steps = JsonInt(root, "steps", 2);
+    int speed = JsonInt(root, "speed", 700);
+    int direction = JsonInt(root, "direction", 1);
+    int amount = JsonInt(root, "amount", 30);
+    cJSON_Delete(root);
+
+    if (action.empty() ||
+        !FlashduckRunNamedAction(action.c_str(), steps, speed, direction, amount)) {
+        return SendError(req, "unknown action");
+    }
+    return SendJson(req, "{\"ok\":true}");
+}
+
 void GaitToJson(char* out, size_t out_size, const FlashduckGaitParams& gait) {
     std::snprintf(out, out_size,
                   "{\"ok\":true,\"gait\":{\"hip_offset\":%d,\"hip_amp\":%d,\"foot_amp\":%d,"
@@ -417,7 +529,7 @@ bool FlashduckWebServer::Start() {
     }
 
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-    config.max_uri_handlers = 8;
+    config.max_uri_handlers = 9;
     config.lru_purge_enable = true;
     config.stack_size = 8192;
     config.server_port = 80;
@@ -475,12 +587,19 @@ bool FlashduckWebServer::Start() {
     save.handler = SaveHandler;
     save.user_ctx = this;
 
+    httpd_uri_t action = {};
+    action.uri = "/api/action";
+    action.method = HTTP_POST;
+    action.handler = ActionHandler;
+    action.user_ctx = this;
+
     if (httpd_register_uri_handler(server_, &root) != ESP_OK ||
         httpd_register_uri_handler(server_, &walk) != ESP_OK ||
         httpd_register_uri_handler(server_, &stop) != ESP_OK ||
         httpd_register_uri_handler(server_, &status) != ESP_OK ||
         httpd_register_uri_handler(server_, &gait) != ESP_OK ||
-        httpd_register_uri_handler(server_, &save) != ESP_OK) {
+        httpd_register_uri_handler(server_, &save) != ESP_OK ||
+        httpd_register_uri_handler(server_, &action) != ESP_OK) {
         ESP_LOGE(TAG, "调参页面 URI 注册失败");
         httpd_stop(server_);
         server_ = nullptr;

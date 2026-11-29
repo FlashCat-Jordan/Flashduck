@@ -28,12 +28,14 @@
 //    hip_amp:    髋部左右摆幅，用于把重心移到支撑脚
 //    foot_amp:   脚踝前后摆幅，决定步幅
 //    phase_deg:  髋/脚相位差，90 为 Otto 原始值；宽站距可试 95~110
-#define FLASHDUCK_WALK_HIP_OFFSET 25
-#define FLASHDUCK_WALK_HIP_AMP 44
-#define FLASHDUCK_WALK_FOOT_AMP 34
+// 2026-11-29 用户实测后定为出厂默认：站距放宽、摆幅/步幅收一点、
+// 周期 700ms、走路时只轻轻摆头 3°（原来 600ms / 摆头 24° 太浪）。
+#define FLASHDUCK_WALK_HIP_OFFSET 0
+#define FLASHDUCK_WALK_HIP_AMP 30
+#define FLASHDUCK_WALK_FOOT_AMP 29
 #define FLASHDUCK_WALK_PHASE_DEG 108
-#define FLASHDUCK_WALK_SPEED 600
-#define FLASHDUCK_WALK_HEAD_SWING 24
+#define FLASHDUCK_WALK_SPEED 700
+#define FLASHDUCK_WALK_HEAD_SWING 3
 
 // -- Servo indexes for easy access
 //    摄像头版机械结构：脖子舵机接 GPIO7（原右手舵机位），嘴巴舵机接 GPIO4（原左手舵机位），腿脚不变

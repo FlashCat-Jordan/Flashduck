@@ -481,6 +481,70 @@ public:
                     foot_amp, phase_deg);
     }
 
+    // 网页控制台/遥控按钮用：按名字执行已知动作。walk/turn 使用 NVS 默认步态，
+    // 与语音指令走同一套参数，保证"网页走"和"说话走"一致。
+    bool RunNamedAction(const std::string& action, int steps, int speed, int direction,
+                        int amount) {
+        const auto& g = gait_defaults_;
+        if (action == "walk") {
+            QueueAction(ACTION_WALK, std::clamp(steps, 1, 10), g.speed, direction >= 0 ? 1 : -1,
+                        0, g.head_swing, g.hip_offset, g.hip_amp, g.foot_amp, g.phase_deg);
+        } else if (action == "turn") {
+            QueueAction(ACTION_TURN, std::clamp(steps, 1, 5), g.speed, direction >= 0 ? 1 : -1,
+                        0, g.head_swing, g.hip_offset, g.hip_amp, g.foot_amp, g.phase_deg);
+        } else if (action == "jump") {
+            QueueAction(ACTION_JUMP, std::clamp(steps, 1, 3), speed, 0, 0);
+        } else if (action == "swing") {
+            QueueAction(ACTION_SWING, std::clamp(steps, 1, 5), speed, 0, amount);
+        } else if (action == "updown") {
+            QueueAction(ACTION_UPDOWN, std::clamp(steps, 1, 5), speed, 0, amount);
+        } else if (action == "sit") {
+            QueueAction(ACTION_SIT, 1, 0, 0, 0);
+        } else if (action == "home") {
+            QueueAction(ACTION_HOME, 1, speed, 0, 0);
+        } else if (action == "head_turn") {
+            if (!has_head_) return false;
+            QueueAction(ACTION_HEAD_TURN, 1, speed, direction, 0);
+        } else if (action == "head_shake") {
+            if (!has_head_) return false;
+            QueueAction(ACTION_HEAD_SHAKE, std::clamp(steps, 1, 5), speed, 0, amount);
+        } else if (action == "look_around") {
+            if (!has_head_) return false;
+            QueueAction(ACTION_LOOK_AROUND, 1, speed, 0, 0);
+        } else if (action == "quack") {
+            if (!has_head_) return false;
+            QueueAction(ACTION_QUACK, std::clamp(steps, 1, 3), speed, 0, amount);
+        } else if (action == "chatter") {
+            if (!has_head_) return false;
+            QueueAction(ACTION_CHATTER, std::clamp(steps, 1, 5), speed, 0, amount);
+        } else if (action == "curious") {
+            if (!has_head_) return false;
+            QueueAction(ACTION_CURIOUS, 1, speed, direction, amount);
+        } else if (action == "preen") {
+            if (!has_head_) return false;
+            QueueAction(ACTION_PREEN, 1, speed, direction, amount);
+        } else if (action == "happy_waddle") {
+            QueueAction(ACTION_HAPPY_WADDLE, 2, speed, direction, 0);
+        } else if (action == "stretch") {
+            QueueAction(ACTION_STRETCH, 1, speed, 0, 0);
+        } else if (action == "dance") {
+            QueueAction(ACTION_DANCE, 1, speed, direction, amount);
+        } else if (action == "peck") {
+            QueueAction(ACTION_PECK, 1, speed, direction, amount);
+        } else if (action == "yawn") {
+            if (!has_head_) return false;
+            QueueAction(ACTION_YAWN, 1, speed, 0, 0);
+        } else if (action == "sleepy") {
+            if (!has_head_) return false;
+            QueueAction(ACTION_SLEEPY, std::clamp(steps, 1, 3), speed, 0, amount);
+        } else if (action == "stop") {
+            Stop();
+        } else {
+            return false;
+        }
+        return true;
+    }
+
     void Stop() {
         duck_.RequestStop();
         QueueAction(ACTION_STOP, 1, 1000, 0, 0);
@@ -551,60 +615,7 @@ public:
                 int direction = properties["direction"].value<int>();
                 int amount = properties["amount"].value<int>();
 
-                if (action == "walk") {
-                    const auto& g = gait_defaults_;
-                    QueueAction(ACTION_WALK, steps, g.speed, direction, 0, g.head_swing,
-                                g.hip_offset, g.hip_amp, g.foot_amp, g.phase_deg);
-                } else if (action == "turn") {
-                    const auto& g = gait_defaults_;
-                    QueueAction(ACTION_TURN, steps, g.speed, direction, 0, g.head_swing,
-                                g.hip_offset, g.hip_amp, g.foot_amp, g.phase_deg);
-                } else if (action == "jump") {
-                    QueueAction(ACTION_JUMP, steps, speed, 0, 0);
-                } else if (action == "swing") {
-                    QueueAction(ACTION_SWING, steps, speed, 0, amount);
-                } else if (action == "updown") {
-                    QueueAction(ACTION_UPDOWN, steps, speed, 0, amount);
-                } else if (action == "sit") {
-                    QueueAction(ACTION_SIT, 1, 0, 0, 0);
-                } else if (action == "home") {
-                    QueueAction(ACTION_HOME, 1, speed, 0, 0);
-                } else if (action == "head_turn") {
-                    if (!has_head_) return "错误：没有脖子舵机";
-                    QueueAction(ACTION_HEAD_TURN, 1, speed, direction, 0);
-                } else if (action == "head_shake") {
-                    if (!has_head_) return "错误：没有脖子舵机";
-                    QueueAction(ACTION_HEAD_SHAKE, steps, speed, 0, amount);
-                } else if (action == "look_around") {
-                    if (!has_head_) return "错误：没有脖子舵机";
-                    QueueAction(ACTION_LOOK_AROUND, 1, speed, 0, 0);
-                } else if (action == "quack") {
-                    if (!has_head_) return "错误：没有嘴巴舵机";
-                    QueueAction(ACTION_QUACK, steps, speed, 0, amount);
-                } else if (action == "chatter") {
-                    if (!has_head_) return "错误：没有嘴巴舵机";
-                    QueueAction(ACTION_CHATTER, steps, speed, 0, amount);
-                } else if (action == "curious") {
-                    if (!has_head_) return "错误：没有脖子/嘴巴舵机";
-                    QueueAction(ACTION_CURIOUS, 1, speed, direction, amount);
-                } else if (action == "preen") {
-                    if (!has_head_) return "错误：没有脖子/嘴巴舵机";
-                    QueueAction(ACTION_PREEN, 1, speed, direction, amount);
-                } else if (action == "happy_waddle") {
-                    QueueAction(ACTION_HAPPY_WADDLE, 2, speed, direction, 0);
-                } else if (action == "stretch") {
-                    QueueAction(ACTION_STRETCH, 1, speed, 0, 0);
-                } else if (action == "dance") {
-                    QueueAction(ACTION_DANCE, 1, speed, direction, amount);
-                } else if (action == "peck") {
-                    QueueAction(ACTION_PECK, 1, speed, direction, amount);
-                } else if (action == "yawn") {
-                    if (!has_head_) return "错误：没有嘴巴舵机";
-                    QueueAction(ACTION_YAWN, 1, speed, 0, 0);
-                } else if (action == "sleepy") {
-                    if (!has_head_) return "错误：没有嘴巴/脖子舵机";
-                    QueueAction(ACTION_SLEEPY, steps, speed, 0, amount);
-                } else {
+                if (!RunNamedAction(action, steps, speed, direction, amount)) {
                     return "错误：无效动作。可用动作：walk, turn, jump, swing, updown, sit, home, "
                            "head_turn, head_shake, look_around, quack, chatter, curious, preen, "
                            "happy_waddle, stretch, dance, peck, yawn, sleepy";
@@ -743,6 +754,14 @@ void FlashduckStop() {
     if (g_flashduck_controller != nullptr) {
         g_flashduck_controller->Stop();
     }
+}
+
+bool FlashduckRunNamedAction(const char* action, int steps, int speed, int direction,
+                             int amount) {
+    if (g_flashduck_controller == nullptr || action == nullptr) {
+        return false;
+    }
+    return g_flashduck_controller->RunNamedAction(action, steps, speed, direction, amount);
 }
 
 bool FlashduckIsMoving() {
