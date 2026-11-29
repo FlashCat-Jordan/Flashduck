@@ -371,6 +371,9 @@ private:
     // otherwise httpd_start() fails and aborts (the device reboots when the
     // user enters config mode from a running duck).
     void OnWifiConfigModeEntering() override {
+        if (FlashduckIsDriving()) {
+            FlashduckStopDrive();
+        }
         if (web_server_ == nullptr) {
             return;
         }
@@ -394,17 +397,11 @@ private:
 
     void StartNetwork() override {
         WifiBoard::StartNetwork();
-
-        // In config mode the provisioning portal already owns HTTP port 80.
-        // Starting the tuning server here would make the portal httpd fail.
-        // Only start the tuning page once we are in station mode.
-        if (WifiManager::GetInstance().IsConfigMode()) {
-            ESP_LOGI(TAG, "配置模式：跳过调参 HTTP 服务，避免与 192.168.4.1 抢占 80 端口");
-            return;
-        }
-
-        vTaskDelay(pdMS_TO_TICKS(1000));
-        EnsureTuningWebServer();
+        // The tuning console is started from the first idle state instead of
+        // here: starting it while activation is still opening MQTT/TLS sockets
+        // can exhaust the small lwIP socket pool (accept fails with ENFILE) and
+        // make the page unreachable. In config mode the portal alone owns port
+        // 80, so the console must stay off until we are back in station mode.
     }
 
 public:
@@ -529,6 +526,15 @@ public:
 
     virtual void OnVoiceStateChanged(DeviceState state) override {
         static DeviceState previous = kDeviceStateUnknown;
+        // 网页摇杆只在待机时有效；一旦进入聆听/说话/配网等状态就收住脚步。
+        if (state != kDeviceStateIdle && FlashduckIsDriving()) {
+            FlashduckStopDrive();
+        }
+        // 等设备真正进入待机（联网+激活完成）再启动调参控制台，避免和激活
+        // 阶段的 TLS/HTTP 连接抢 lwIP socket（曾出现 httpd accept ENFILE）。
+        if (state == kDeviceStateIdle) {
+            EnsureTuningWebServer();
+        }
         if (state == kDeviceStateSpeaking) {
             FlashduckVoiceOnSpeaking();
         } else if (state == kDeviceStateListening && previous != kDeviceStateSpeaking) {

@@ -18,6 +18,12 @@ void FlashduckStartWalk(int steps, int speed, int direction, int hip_offset, int
                         int foot_amp, int phase_deg, int head_swing);
 void FlashduckStop();
 
+// 网页摇杆：mode 1=连续走，2=连续转（direction: 1 前/左，-1 后/右）。
+// 摇杆按下时一直走，松开时调 FlashduckStopDrive() 收住并回正。
+void FlashduckSetDrive(int mode, int direction);
+void FlashduckStopDrive();
+bool FlashduckIsDriving();
+
 // 网页控制台的动作按钮：按名字执行一个已知动作（walk/turn 用 NVS 保存的默认步态）。
 // 返回 false 表示动作名无效，或这台机器没有对应的脖子/嘴巴舵机。
 bool FlashduckRunNamedAction(const char* action, int steps, int speed, int direction, int amount);

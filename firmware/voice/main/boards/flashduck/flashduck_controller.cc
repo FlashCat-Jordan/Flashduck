@@ -25,6 +25,10 @@ private:
     QueueHandle_t action_queue_ = nullptr;
     bool has_head_ = false;
     bool is_action_in_progress_ = false;
+    // 网页摇杆连续行走：0=停，1=连续走，2=连续转。ActionTask 在动作队列空闲时
+    // 每次执行一步，直到被停止或被语音/网页指令打断。
+    volatile int drive_mode_ = 0;
+    volatile int drive_direction_ = 1;
     uint32_t next_idle_ms_ = 0;
     FlashduckGaitParams gait_defaults_{FLASHDUCK_WALK_HIP_OFFSET, FLASHDUCK_WALK_HIP_AMP,
                                        FLASHDUCK_WALK_FOOT_AMP, FLASHDUCK_WALK_PHASE_DEG,
@@ -91,6 +95,10 @@ private:
 
         while (true) {
             if (xQueueReceive(self->action_queue_, &params, pdMS_TO_TICKS(200)) != pdTRUE) {
+                if (self->drive_mode_ != 0) {
+                    self->RunDriveStep();
+                    continue;
+                }
                 self->MaybeIdleGesture();
                 continue;
             }
@@ -317,6 +325,25 @@ private:
 
     static uint32_t NowMs() { return static_cast<uint32_t>(esp_timer_get_time() / 1000); }
 
+    void RunDriveStep() {
+        const int mode = drive_mode_;
+        if (mode == 0) {
+            return;
+        }
+        const auto& g = gait_defaults_;
+        const int dir = drive_direction_ >= 0 ? 1 : -1;
+        PowerManager::PauseBatteryUpdate();
+        duck_.ClearStopRequest();
+        if (mode == 1) {
+            duck_.Walk(1, g.speed, dir, g.head_swing, g.hip_offset, g.hip_amp, g.foot_amp,
+                       g.phase_deg);
+        } else {
+            duck_.Turn(1, g.speed, dir, g.head_swing, g.hip_offset, g.hip_amp, g.foot_amp,
+                       g.phase_deg);
+        }
+        PowerManager::ResumeBatteryUpdate();
+    }
+
     void MaybeIdleGesture() {
         if (!has_head_ || is_action_in_progress_) {
             return;
@@ -370,6 +397,8 @@ private:
                      bool is_command = true) {
         if (is_command) {
             // 指令优先：正在做的说话动画在这一帧之后收场，不等它演完。
+            // 同时停掉网页摇杆的连续行走，交给这条指令。
+            drive_mode_ = 0;
             duck_.RequestGestureAbort();
         }
         ActionParams params = {action_type, steps, speed, direction, amount, head_swing,
@@ -436,6 +465,23 @@ private:
     }
 
 public:
+    void SetDrive(int mode, int direction) {
+        if (mode != 1 && mode != 2) {
+            drive_mode_ = 0;
+            return;
+        }
+        drive_mode_ = mode;
+        drive_direction_ = direction >= 0 ? 1 : -1;
+        StartActionTaskIfNeeded();
+    }
+
+    void StopDrive() {
+        drive_mode_ = 0;
+        Stop();
+    }
+
+    bool IsDriving() const { return drive_mode_ != 0; }
+
     explicit FlashduckController(const HardwareConfig& hw_config) {
         // 摄像头版的 left_hand_pin/right_hand_pin 实际接嘴巴/脖子：
         // 嘴巴 = 原左手位 GPIO4，脖子 = 原右手位 GPIO7。
@@ -754,6 +800,22 @@ void FlashduckStop() {
     if (g_flashduck_controller != nullptr) {
         g_flashduck_controller->Stop();
     }
+}
+
+void FlashduckSetDrive(int mode, int direction) {
+    if (g_flashduck_controller != nullptr) {
+        g_flashduck_controller->SetDrive(mode, direction);
+    }
+}
+
+void FlashduckStopDrive() {
+    if (g_flashduck_controller != nullptr) {
+        g_flashduck_controller->StopDrive();
+    }
+}
+
+bool FlashduckIsDriving() {
+    return g_flashduck_controller != nullptr && g_flashduck_controller->IsDriving();
 }
 
 bool FlashduckRunNamedAction(const char* action, int steps, int speed, int direction,

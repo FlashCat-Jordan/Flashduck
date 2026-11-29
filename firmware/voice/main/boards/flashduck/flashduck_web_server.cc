@@ -84,6 +84,23 @@ const char kHtml[] = R"HTML(<!doctype html>
   .pad .wide { grid-column: 1 / -1; }
   .acts { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 9px; }
   .acts button { padding: 13px 6px; font-size: 13.5px; font-weight: 700; }
+  .joywrap { display: flex; flex-direction: column; align-items: center; }
+  .joy { position: relative; width: min(68vw, 280px); aspect-ratio: 1; border-radius: 50%;
+         background: radial-gradient(circle at 50% 35%, #23354f, #121c2c 65%);
+         border: 1px solid var(--line); touch-action: none; user-select: none;
+         box-shadow: inset 0 0 40px rgba(0,0,0,.55); }
+  .knob { position: absolute; left: 50%; top: 50%; width: 72px; height: 72px; border-radius: 50%;
+          background: radial-gradient(circle at 40% 30%, #7db4ff, #2f6fd0);
+          transform: translate(-50%, -50%); box-shadow: 0 8px 24px rgba(0,0,0,.5);
+          transition: transform .03s linear; }
+  .joy-a { position: absolute; color: var(--muted); font-size: 15px; font-weight: 800; }
+  .a-up { top: 8px; left: 50%; transform: translateX(-50%); }
+  .a-down { bottom: 8px; left: 50%; transform: translateX(-50%); }
+  .a-left { left: 10px; top: 50%; transform: translateY(-50%); }
+  .a-right { right: 10px; top: 50%; transform: translateY(-50%); }
+  #tapSteps { width: 78px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line);
+              background: #0f1826; color: var(--text); font-size: 16px; font-weight: 750;
+              text-align: center; }
   button {
     border: 0; border-radius: 14px; padding: 15px 12px; font-size: 15px; font-weight: 750;
     color: #10151f; background: var(--accent); cursor: pointer; transition: transform .06s ease, opacity .15s ease;
@@ -116,6 +133,18 @@ const char kHtml[] = R"HTML(<!doctype html>
 
   <div class="sec">遥控器</div>
   <div class="card">
+    <div class="joywrap">
+      <div id="joyPad" class="joy">
+        <span class="joy-a a-up">▲</span><span class="joy-a a-down">▼</span>
+        <span class="joy-a a-left">◀</span><span class="joy-a a-right">▶</span>
+        <div id="joyKnob" class="knob"></div>
+      </div>
+      <div class="hint" style="text-align:center;margin-top:12px"><b>按住摇杆</b>：上下=前进/后退，左右=左转/右转；<b>松手自动停</b>。</div>
+    </div>
+    <div class="row" style="margin-top:16px">
+      <div class="label">点按步数</div>
+      <div class="value"><input id="tapSteps" type="number" min="1" max="10" value="2" inputmode="numeric"></div>
+    </div>
     <div class="pad">
       <button class="ghost" onclick="drive('turn', 1)">◀ 左转</button>
       <button class="ghost" onclick="drive('walk', 1)">▲ 前进</button>
@@ -123,7 +152,7 @@ const char kHtml[] = R"HTML(<!doctype html>
       <button class="ghost" onclick="drive('walk', -1)">▼ 后退</button>
       <button class="danger wide" onclick="stopWalk()">■ 停止 / 回正</button>
     </div>
-    <div class="hint" style="margin-top:12px">每点一次：前进/后退走 2 步、左转/右转 1 下；可以连点连续走，点停止立刻收住。走路/转身使用下方保存的默认步态。</div>
+    <div class="hint" style="margin-top:12px">摇杆按住会一直走，适合连续遥控；点方向键按「点按步数」走固定步数。走路/转身使用下方保存的默认步态。</div>
   </div>
 
   <div class="sec">动作</div>
@@ -320,8 +349,88 @@ async function sendAction(name, extra) {
   setTimeout(() => { actBusy = false; }, 500);
 }
 
+function tapSteps() {
+  const el = $('tapSteps');
+  const n = Number(el ? el.value : 2);
+  return Math.min(10, Math.max(1, Math.round(n) || 2));
+}
+
 function drive(action, direction) {
-  sendAction(action, { direction: direction, steps: action === 'turn' ? 1 : 2 });
+  sendAction(action, { direction: direction, steps: action === 'turn' ? 1 : tapSteps() });
+}
+
+// ---- 摇杆：按住连续走，松手停 ----
+const joyPad = $('joyPad');
+const joyKnob = $('joyKnob');
+let joyPointer = null;
+let joyActive = '';
+
+function joyFetch(body) {
+  fetch('/api/drive', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  }).catch(() => {});
+}
+
+function joyStop() {
+  if (!joyActive) { return; }
+  joyActive = '';
+  joyFetch({ on: false });
+  setStatus('<b>摇杆已松开，停止。</b>');
+}
+
+function joyHandle(ev) {
+  const r = joyPad.getBoundingClientRect();
+  const max = r.width / 2 - 14;
+  let dx = ev.clientX - (r.left + r.width / 2);
+  let dy = ev.clientY - (r.top + r.height / 2);
+  const len = Math.hypot(dx, dy);
+  if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+  joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+  const dead = max * 0.22;
+  let mode = '';
+  let dir = 1;
+  if (Math.abs(dy) > dead && Math.abs(dy) >= Math.abs(dx)) {
+    mode = 'walk';
+    dir = dy < 0 ? 1 : -1;
+  } else if (Math.abs(dx) > dead) {
+    mode = 'turn';
+    dir = dx < 0 ? 1 : -1;
+  }
+  const key = mode ? mode + dir : '';
+  if (key === joyActive) { return; }
+  if (!key) { joyStop(); return; }
+  joyActive = key;
+  joyFetch({ mode: mode, direction: dir, on: true });
+  setStatus('<b>摇杆：' + (mode === 'walk' ? (dir > 0 ? '前进中' : '后退中') : (dir > 0 ? '左转中' : '右转中')) + '…</b>');
+}
+
+if (joyPad) {
+  joyPad.addEventListener('pointerdown', (e) => {
+    joyPointer = e.pointerId;
+    joyPad.setPointerCapture(e.pointerId);
+    joyHandle(e);
+  });
+  joyPad.addEventListener('pointermove', (e) => {
+    if (e.pointerId === joyPointer) { joyHandle(e); }
+  });
+  const joyEnd = (e) => {
+    if (joyPointer !== null && e.pointerId === joyPointer) {
+      joyPointer = null;
+      joyKnob.style.transform = 'translate(-50%, -50%)';
+      joyStop();
+    }
+  };
+  joyPad.addEventListener('pointerup', joyEnd);
+  joyPad.addEventListener('pointercancel', joyEnd);
+  window.addEventListener('blur', () => {
+    if (joyPointer !== null) {
+      joyPointer = null;
+      joyKnob.style.transform = 'translate(-50%, -50%)';
+      joyStop();
+    }
+  });
 }
 
 function act(name, extra) {
@@ -449,6 +558,43 @@ esp_err_t StatusHandler(httpd_req_t* req) {
     return SendJson(req, FlashduckIsMoving() ? "{\"moving\":true}" : "{\"moving\":false}");
 }
 
+// 摇杆：{"mode":"walk|turn","direction":1,"on":true|false}
+esp_err_t DriveHandler(httpd_req_t* req) {
+    char body[192];
+    int len = httpd_req_recv(req, body, sizeof(body) - 1);
+    if (len <= 0) {
+        return SendError(req, "empty body");
+    }
+    body[len] = '\0';
+
+    cJSON* root = cJSON_Parse(body);
+    if (root == nullptr) {
+        return SendError(req, "invalid json");
+    }
+
+    const cJSON* on_item = cJSON_GetObjectItemCaseSensitive(root, "on");
+    const bool on = cJSON_IsBool(on_item) ? cJSON_IsTrue(on_item) : true;
+    if (!on) {
+        cJSON_Delete(root);
+        FlashduckStopDrive();
+        return SendJson(req, "{\"ok\":true}");
+    }
+
+    const cJSON* mode_item = cJSON_GetObjectItemCaseSensitive(root, "mode");
+    std::string mode = cJSON_IsString(mode_item) ? mode_item->valuestring : "";
+    int direction = JsonInt(root, "direction", 1);
+    cJSON_Delete(root);
+
+    if (mode == "walk") {
+        FlashduckSetDrive(1, direction);
+    } else if (mode == "turn") {
+        FlashduckSetDrive(2, direction);
+    } else {
+        return SendError(req, "unknown drive mode");
+    }
+    return SendJson(req, "{\"ok\":true}");
+}
+
 // 遥控/动作按钮：{"action":"walk|turn|jump|...","steps":2,"speed":700,"direction":1,"amount":30}
 esp_err_t ActionHandler(httpd_req_t* req) {
     char body[256];
@@ -529,7 +675,7 @@ bool FlashduckWebServer::Start() {
     }
 
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-    config.max_uri_handlers = 9;
+    config.max_uri_handlers = 10;
     config.lru_purge_enable = true;
     config.stack_size = 8192;
     config.server_port = 80;
@@ -593,13 +739,20 @@ bool FlashduckWebServer::Start() {
     action.handler = ActionHandler;
     action.user_ctx = this;
 
+    httpd_uri_t drive = {};
+    drive.uri = "/api/drive";
+    drive.method = HTTP_POST;
+    drive.handler = DriveHandler;
+    drive.user_ctx = this;
+
     if (httpd_register_uri_handler(server_, &root) != ESP_OK ||
         httpd_register_uri_handler(server_, &walk) != ESP_OK ||
         httpd_register_uri_handler(server_, &stop) != ESP_OK ||
         httpd_register_uri_handler(server_, &status) != ESP_OK ||
         httpd_register_uri_handler(server_, &gait) != ESP_OK ||
         httpd_register_uri_handler(server_, &save) != ESP_OK ||
-        httpd_register_uri_handler(server_, &action) != ESP_OK) {
+        httpd_register_uri_handler(server_, &action) != ESP_OK ||
+        httpd_register_uri_handler(server_, &drive) != ESP_OK) {
         ESP_LOGE(TAG, "调参页面 URI 注册失败");
         httpd_stop(server_);
         server_ = nullptr;
