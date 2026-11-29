@@ -8,6 +8,8 @@
 Brand: 闪猫造物Flashduck (Flashduck)
 Repository: https://github.com/FlashCat-Jordan/Flashduck
 Product/hardware guide: https://shanmaotech.cn/flashduck/
+Latest voice-edition firmware: v1.4.0 (2026-11-29), web flasher:
+https://shanmaotech.cn/flash/voice-duck/
 License: MIT (voice firmware), CC BY-NC-SA 4.0 (DuckClaw)
 
 Positioning: an AI-native desktop duck, not a preset-action player. DuckClaw's
@@ -20,9 +22,10 @@ vocabulary.
 
 ```text
 firmware/voice/       voice assistant: wake word, eye, actions, gait, MCP, camera
+                      patches/ = build-time component patches (applied by build.py)
 firmware/duckclaw/    DuckClaw on-device agent: tools, DingTalk/social, body control, emotions
 skills/flashduck-dev/ coding-agent skill: environment, checks, recipes, scaffolding
-docs/                 architecture.md, coding-agent.md
+docs/                 使用说明.md (user manual), architecture.md, coding-agent.md
 ```
 
 Flashduck has two independent interaction systems; the user chooses one. Only one runs at a time (flashing one replaces the other), but both share the same six-servo hardware.
@@ -30,7 +33,8 @@ Flashduck has two independent interaction systems; the user chooses one. Only on
 ## Interaction systems
 
 - **Voice assistant** (`firmware/voice/`): local wake word “小鸭小鸭”, voice
-  conversation, MCP tools, animated eye, web gait tuning, optional camera.
+  conversation, MCP tools, animated eye, web console (virtual joystick +
+  20 action buttons + gait tuning), optional camera.
 - **DuckClaw** (`firmware/duckclaw/`): an on-device agent whose loop, memory,
   tool dispatch and body control run inside the robot. It can call external
   tools, connect to social software such as DingTalk, and directly drive the

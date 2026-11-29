@@ -4,6 +4,7 @@ This directory is the **cross-project** entry point. Firmware-specific docs live
 
 | Document | What it answers |
 |---|---|
+| [`使用说明.md`](使用说明.md) | End-user manual: provisioning, activation, wake word, eye states, web console, FAQ |
 | [`architecture.md`](architecture.md) | How the product, the two firmware systems and the skill fit together |
 | [`coding-agent.md`](coding-agent.md) | How a coding agent should choose, change, verify and report |
 | [`../skills/flashduck-dev/SKILL.md`](../skills/flashduck-dev/SKILL.md) | The executable skill: environment, recipes, scripts |

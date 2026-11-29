@@ -27,10 +27,13 @@
   <img alt="6 servos" src="https://img.shields.io/badge/Servos-6-orange?style=flat-square">
   <img alt="3D printed" src="https://img.shields.io/badge/3D%20Printing-ready-7c3aed?style=flat-square">
   <img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-2ea44f?style=flat-square">
+  <img alt="Latest release" src="https://img.shields.io/github/v/release/FlashCat-Jordan/Flashduck?style=flat-square&label=release">
 </p>
 
 <p align="center">
   <a href="#four-step-build"><b>Four-step build</b></a> ·
+  <a href="#latest-firmware--web-flashing"><b>Firmware</b></a> ·
+  <a href="#web-console"><b>Web console</b></a> ·
   <a href="#hardware"><b>Hardware</b></a> ·
   <a href="#build--flash"><b>Build & flash</b></a> ·
   <a href="#secondary-development"><b>Secondary development</b></a> ·
@@ -129,6 +132,32 @@ Take one layer — voice, vision, motion, display or agent — or recombine all 
 
 ---
 
+## Latest firmware & web flashing
+
+Current release: **Voice edition v1.4.0** (2026-11-29)
+
+> The web console now has a **virtual joystick** (hold to walk/turn), a tap-step count, 20 action buttons, and a reliability fix for the console page. Factory gait defaults: **hip offset 0° · body swing 30° · stride 29° · lift phase 108° · 700 ms per step · head swing 3°**.
+
+| Channel | Link | Best for |
+|---|---|---|
+| **Web flashing** (recommended) | <https://shanmaotech.cn/flash/voice-duck/> | No toolchain: Chrome / Edge + USB, one click |
+| **GitHub Releases** | <https://github.com/FlashCat-Jordan/Flashduck/releases> | Download `flashduck-v1.4.0-voice.bin` and flash with esptool |
+| **Build from source** | [Build & flash](#build--flash) | Hacking the code / custom builds |
+
+> Full user manual (provisioning, activation, wake word, eye states, web remote, FAQ) — in Chinese: [`docs/使用说明.md`](docs/使用说明.md)
+
+<details>
+<summary><b>Changelog (recent releases)</b></summary>
+
+- **v1.4.0** (2026-11-29): web console virtual joystick (continuous walk/turn) + tap-step count 1–10; console starts only after idle and lwIP socket pool raised, fixing intermittent “page unreachable”; new `/api/action` endpoint.
+- **v1.3.0** (2026-11-29): web console remote buttons, 20 action buttons, gait tuning/save; factory gait defaults 0 / 30 / 29 / 108 / 700 / 3.
+- **v1.2.1** (2026-11-28): reliable re-provisioning (long-press BOOT for 3 s, or click during boot scan); provisioning/activation hints scroll in the eye opening; conversation text hidden; listen immediately after the quack.
+- **v1.2.0** (2026-11-28): faster and more stable Wi-Fi provisioning (pre-scan, gzipped portal page, DTIM/channel tuning).
+
+</details>
+
+---
+
 ## Video showcase
 
 <p align="center">
@@ -157,8 +186,9 @@ One robot body, two completely different interaction systems. **Choose one — t
 - Say “小鸭小鸭” to wake it and speak;
 - Walk, turn, jump, shake its head, open its mouth, or perform duck actions;
 - With MCP tools: weather, smart-home control, web search;
-- Tune the gait in the browser, save it, and it remembers after a reboot;
-- The eye changes expression for scanning, connected, idle, listening and speaking.
+- Open the **web console**: virtual joystick for continuous driving, 20 one-click actions, six sliders to tune and save the gait;
+- The eye changes expression for scanning, connected, idle, listening and speaking; provisioning / activation hints scroll inside the eye opening (the printed shell only exposes the eye);
+- **Re-provision**: hold **BOOT** for ~3 s while idle, or click BOOT during the boot Wi-Fi scan.
 
 **DuckClaw playstyle:**
 
@@ -196,7 +226,7 @@ If you only want to work on software, jump straight to step 3.
 |---|---|---|
 | **01** | Buy the **official six-servo DIY kit** | [Official Taobao store](https://m.tb.cn/h.j3SXw4qlVy1K4pl) · [Assembly guide](https://shanmaotech.cn/flashduck/) |
 | **02** | Print the **Flashduck 3D shell** | [MakerWorld model](https://makerworld.com.cn/models/3146116) |
-| **03** | **Build and flash** the Flashduck firmware | [Detailed steps](#build--flash) |
+| **03** | **Flash the Flashduck firmware**: web flashing or build from source | [Web flashing](https://shanmaotech.cn/flash/voice-duck/) · [Build steps](#build--flash) |
 | **04** | **Secondary development**: eyes, actions, gait or shell | [Secondary development](#secondary-development) |
 
 ### 01 · Buy the kit
@@ -225,6 +255,8 @@ Flashduck uses **13 types of parts, 17 pieces total**: head shell, forehead, chi
 
 You need ESP-IDF **6.0.1+**, Python 3 and a USB-C cable that carries data.
 
+> 💡 **No toolchain?** Use the official web flasher (Chrome / Edge + USB cable): <https://shanmaotech.cn/flash/voice-duck/>
+
 > New machine? Run `bash skills/flashduck-dev/scripts/check-env.sh` first.  
 > On macOS, a non-ASCII repository path can fail with `picolibc.specs`; use an ASCII build path as the skill explains.
 
@@ -243,6 +275,8 @@ esptool --chip esp32s3 -p <PORT> -b 460800 \
 ```
 
 Press reset after flashing, then follow the Wi-Fi provisioning prompt. See [Build & flash](#build--flash) for details.
+
+> `scripts/build.py` applies the component patches in [`patches/`](firmware/voice/patches/) to `managed_components/` automatically (idempotent). Do not edit `managed_components/` by hand — a rebuild overwrites it.
 
 > Want **DuckClaw**? Run `cd firmware/duckclaw && idf.py set-target esp32s3 && idf.py build`, then flash.  
 > The two systems are mutually exclusive; see [Two interaction systems](#two-interaction-systems).
@@ -410,11 +444,16 @@ On Windows use `COMx`. Press reset after flashing.
 
 ### First boot
 
-1. Follow the Wi-Fi provisioning prompt;
-2. Find the device IP in the serial log;
-3. Open the IP in a browser and tune the gait;
+> Full user manual: [`docs/使用说明.md`](docs/使用说明.md) (Chinese) — provisioning, activation, wake word, eye states, web remote, FAQ.
+
+1. Power on and wait ~10 s: the eye turns cyan and the provisioning hint scrolls inside the eye opening;
+2. Join the `Xiaozhi-XXXX` hotspot (no password), open `192.168.4.1` (usually pops up), pick your Wi-Fi, enter the password and save;
+3. After joining Wi-Fi, activate the device at <https://xiaozhi.me> (the 6-digit code is shown in the eye area);
 4. Say **“小鸭小鸭”** to wake it;
-5. Let it take a few steps.
+5. Open `http://<device-ip>/` on a phone/computer on the same Wi-Fi to drive it with the web console.
+
+> Find the IP in the serial log, or in your router’s client list under `Xiaozhi-XXXX`.
+> Re-provision: hold **BOOT** for ~3 s while idle, or click BOOT during the boot Wi-Fi scan.
 
 ---
 
@@ -440,10 +479,12 @@ The eye is Flashduck's face. The five states are not five images; each state cha
 
 ### Gait
 
-- Wide stance with inward hip bias;
+- **Factory defaults**: hip offset 0°, body swing 30°, stride 29°, lift phase 108°, 700 ms per step, head swing 3°;
+- Three ways to move: **virtual joystick** (continuous), fixed-step buttons (1–10 steps), and voice commands;
 - Forward/backward share the same phase parameters; speed is adjustable;
 - Turning uses a left/right leg phase offset;
-- Head swing is layered on top of the gait.
+- Head swing is layered on top of the gait;
+- “Save as default” writes the `flashduck_gait` NVS namespace and survives a reboot.
 
 ### Action set
 
@@ -459,22 +500,33 @@ Idle gestures only run while idle: every 10–22 seconds (first one at 8–16 se
 
 ---
 
-## Web gait tuning
+## Web console
 
-After the device joins Wi-Fi:
+Once the device reaches **idle** (Wi-Fi joined and activation done), connect a phone/computer to the same Wi-Fi and open `http://<device-ip>/` (port 80).
 
-1. Find its IP in the router or serial log;
-2. Connect your phone/computer to the same Wi-Fi;
-3. Open `http://<device-ip>/` (port 80, fallback 8080).
+Find the IP in the serial log, or in your router’s client list under `Xiaozhi-XXXX`.
 
-You can:
+The page offers:
 
-- Drag sliders to tune the gait;
-- Press forward/backward to test;
-- Press **Save as default** to write the values to NVS;
-- Reboot and the values are still there.
+- **Virtual joystick**: hold up/down to walk forward/backward, left/right to turn; release to stop. Only active while idle — waking or chatting stops it automatically;
+- **Direction buttons + “tap steps”** (1–10): walk a fixed number of steps;
+- **20 action buttons**: jump, swing, squat, happy waddle, duck dance, stretch, peck, sit, stand, look left/right/centre, shake head, look around, quack, chatter, curious, preen, yawn, sleepy;
+- **Gait tuning**: six sliders + “walk 5 steps” test; “Save as default” writes NVS and survives power-off; “Restore official defaults” gives the factory values;
+- **Stop / home**: stop immediately.
 
-Parameters live in the `flashduck_gait` NVS namespace. Voice commands `walk` / `turn` read these defaults.
+Web actions share the **same action queue** as voice commands. HTTP endpoints:
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/gait` | Read saved gait defaults |
+| `POST /api/save` | Save gait defaults (JSON) |
+| `POST /api/walk` | Walk N steps with given gait (tuning test) |
+| `POST /api/action` | Run a known action (`walk/turn/jump/.../sleepy`) |
+| `POST /api/drive` | Joystick continuous drive (`walk/turn` + `on`) |
+| `POST /api/stop` | Stop / home |
+| `GET /api/status` | Whether an action is running |
+
+> The page has no login. Keep it on your local Wi-Fi; do not expose it via port forwarding.
 
 ---
 
@@ -527,7 +579,8 @@ Flashduck/
 ├── firmware/
 │   ├── voice/                 # 1. voice firmware (ESP-IDF project)
 │   │   ├── main/              # board, audio, display, MCP, actions
-│   │   ├── scripts/           # build, tests, asset generation
+│   │   ├── scripts/           # build, tests, asset generation; build.py applies patches
+│   │   ├── patches/           # build-time component patches (idempotent, applied by build.py)
 │   │   ├── docs/              # voice docs/images
 │   │   └── partitions/
 │   └── duckclaw/              # 2. DuckClaw on-device agent (separate ESP-IDF project)
@@ -540,6 +593,7 @@ Flashduck/
 │       ├── references/         # hardware, voice, DuckClaw, recipes, environment
 │       └── scripts/            # env check/install, build, flash
 ├── docs/
+│   ├── 使用说明.md            # full user manual (Chinese): provisioning/activation/remote/FAQ
 │   ├── architecture.md        # project + code logic
 │   └── coding-agent.md        # coding-agent workflow
 ├── README.md / README_EN.md
@@ -557,7 +611,7 @@ Three kinds of contributions are welcome:
 
 1. **Hardware / 3D printing**: new shells, joints, duck/bird variants;
 2. **Actions and eyes**: new gaits, actions, eye states or expression curves;
-3. **Firmware and docs**: web tuning, MCP tools, board support, wiring guides.
+3. **Firmware and docs**: web console (joystick/actions/tuning), MCP tools, board support, wiring guides.
 
 Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a PR. Build and test commands are in [`AGENTS.md`](AGENTS.md). If you build one, open a **Showcase** issue with photos, video and the parameters you changed.
 
@@ -611,6 +665,7 @@ If a user sends you this repository, start here:
 - [`CLAUDE.md`](CLAUDE.md): shortest safe path for coding agents;
 - [`AGENTS.md`](AGENTS.md): full build/test rules;
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): contribution and hardware validation checklist;
+- [`docs/使用说明.md`](docs/使用说明.md): end-user manual (provisioning, activation, remote, FAQ; Chinese);
 - [`firmware/voice/main/boards/flashduck/README.md`](firmware/voice/main/boards/flashduck/README.md): board-level details;
 - [`skills/flashduck-dev/SKILL.md`](skills/flashduck-dev/SKILL.md): secondary-development skill with environment checks;
 - [`firmware/duckclaw/README_EN.md`](firmware/duckclaw/README_EN.md): the second DuckClaw interaction system.

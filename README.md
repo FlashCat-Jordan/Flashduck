@@ -27,13 +27,17 @@
   <img alt="6 servos" src="https://img.shields.io/badge/Servos-6-orange?style=flat-square">
   <img alt="3D printed" src="https://img.shields.io/badge/3D%20Printing-ready-7c3aed?style=flat-square">
   <img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-2ea44f?style=flat-square">
+  <img alt="Latest release" src="https://img.shields.io/github/v/release/FlashCat-Jordan/Flashduck?style=flat-square&label=release">
 </p>
 
 <p align="center">
   <a href="#复刻流程四步"><b>复刻流程</b></a> ·
+  <a href="#最新固件与在线烧录"><b>固件下载</b></a> ·
+  <a href="#网页控制台"><b>网页控制台</b></a> ·
   <a href="#硬件与物料"><b>硬件</b></a> ·
   <a href="#编译与烧录"><b>编译烧录</b></a> ·
   <a href="#二次开发"><b>二次开发</b></a> ·
+  <a href="docs/使用说明.md"><b>使用说明</b></a> ·
   <a href="llms.txt"><b>llms.txt</b></a>
 </p>
 
@@ -129,6 +133,32 @@ Flashduck 把一台小型 AI 硬件常用的能力，集中在了同一副身体
 
 ---
 
+## 最新固件与在线烧录
+
+当前最新：**语音互动版 v1.4.0**（2026-11-29）
+
+> 网页控制台新增**虚拟摇杆**（按住连续走/转）、「点按步数」、20 个动作按钮；修复控制台偶发打不开；出厂步态默认值更新为 **内收 0° · 摆幅 30° · 步幅 29° · 时序 108° · 每步 700ms · 摆头 3°**。
+
+| 渠道 | 地址 | 适合 |
+|---|---|---|
+| **官网在线烧录**（推荐） | <https://shanmaotech.cn/flash/voice-duck/> | 不装编译环境，Chrome / Edge 连 USB 点一下即刷 |
+| **GitHub Releases** | <https://github.com/FlashCat-Jordan/Flashduck/releases> | 下载整包 `flashduck-v1.4.0-voice.bin`，用 esptool 烧 |
+| **从源码编译** | [编译与烧录](#编译与烧录) | 想改代码、自己构建 |
+
+> 完整使用说明（配网、激活、唤醒、眼睛状态、网页遥控、常见问题）：[`docs/使用说明.md`](docs/使用说明.md)
+
+<details>
+<summary><b>更新日志（最近版本）</b></summary>
+
+- **v1.4.0**（2026-11-29）：网页控制台加虚拟摇杆（连续走/转）+「点按步数」1~10；控制台改为待机后启动并扩容 socket，修复偶发打不开；新增 `/api/action` 接口。
+- **v1.3.0**（2026-11-29）：网页控制台加入遥控方向键、20 个动作按钮、步态调参并保存；出厂步态默认值更新为 0 / 30 / 29 / 108 / 700 / 3。
+- **v1.2.1**（2026-11-28）：已配网后重新进配网更稳定（BOOT 长按 3 秒 / 开机扫描时单击）；配网与激活提示改为在眼睛位置滚动显示；不再显示对话文字；嘎嘎声和动作结束立即进入聆听。
+- **v1.2.0**（2026-11-28）：Wi-Fi 配网提速与稳定性（预扫描、门户页 gzip、DTIM / 信道选择优化）。
+
+</details>
+
+---
+
 ## 视频展示
 
 <p align="center">
@@ -157,8 +187,9 @@ Flashduck 把一台小型 AI 硬件常用的能力，集中在了同一副身体
 - 喊“小鸭小鸭”唤醒，直接说话；
 - 让它走、转、跳、摇头、张嘴，或者做鸭子动作；
 - 接 MCP 工具后，可以查天气、控制家电、搜索资料；
-- 打开网页调步态，满意后保存，下次开机还记得；
-- 眼睛会根据扫描、连接、待机、聆听、说话切换神态。
+- 打开**网页控制台**：虚拟摇杆连续遥控、20 个动作一键触发、6 个滑杆调步态并「保存为默认」；
+- 眼睛会根据扫描、连接、待机、聆听、说话切换神态；配网 / 激活提示会滚动显示在眼睛位置（3D 打印外壳只露出眼睛）；
+- **想重新配网**：待机时长按 **BOOT** 约 3 秒，或开机扫描 Wi-Fi 时点一下 BOOT。
 
 **DuckClaw 怎么玩：**
 
@@ -196,7 +227,7 @@ Flashduck 把一台小型 AI 硬件常用的能力，集中在了同一副身体
 |---|---|---|
 | **01** | 购买 **官方六舵机 DIY 套件** | [淘宝官方店](https://m.tb.cn/h.j3SXw4qlVy1K4pl) · [组装指南](https://shanmaotech.cn/flashduck/) |
 | **02** | 打印 **Flashduck 3D 外壳** | [MakerWorld 模型](https://makerworld.com.cn/models/3146116) |
-| **03** | **编译并烧录** Flashduck 固件 | [跳到详细步骤](#编译与烧录) |
+| **03** | **烧录 Flashduck 固件**：官网在线烧录，或从源码编译 | [官网在线烧录](https://shanmaotech.cn/flash/voice-duck/) · [编译说明](#编译与烧录) |
 | **04** | **二次开发**：改眼睛、动作、步态或外壳 | [跳到二次开发](#二次开发) |
 
 ### 01 · 购买套件
@@ -225,6 +256,8 @@ Flashduck 的结构件是 **13 种、17 个零件**，包括头壳、额头、�
 
 需要 ESP-IDF **6.0.1+**、Python 3 和一根能传数据的 USB-C 线。
 
+> 💡 **不想装编译环境？** 直接用官网在线烧录页（Chrome / Edge + USB 数据线）：<https://shanmaotech.cn/flash/voice-duck/>
+
 > 第一次用、或者不确定电脑环境？先跑 `bash skills/flashduck-dev/scripts/check-env.sh`。  
 > macOS 上如果仓库路径含中文，ESP-IDF 可能报 `picolibc.specs`，请按 Skill 提示用 ASCII 路径构建。
 
@@ -244,6 +277,8 @@ esptool --chip esp32s3 -p <PORT> -b 460800 \
 
 烧录后按一下复位键，按提示配网。详细说明见 [编译与烧录](#编译与烧录)。
 
+> `scripts/build.py` 会自动把 [`patches/`](firmware/voice/patches/) 里的组件补丁应用到 `managed_components/`（幂等、可重复构建）；请不要手动改 `managed_components/` 里的文件，重新构建会被覆盖。
+
 > 想玩 **DuckClaw**：`cd firmware/duckclaw && idf.py set-target esp32s3 && idf.py build`，然后烧录。  
 > 两套系统二选一，详见 [两套交互系统](#两套交互系统)。
 
@@ -253,7 +288,7 @@ esptool --chip esp32s3 -p <PORT> -b 460800 \
 
 - **眼睛**：新增状态、颜色、眼睑曲线；
 - **动作**：注册新的 MCP 动作，复用现有步态基元；
-- **步态**：网页调参写 NVS，或者直接改默认值；
+- **步态**：网页控制台调参写 NVS，或者直接改默认值；
 - **感知**：摄像头可选，已支持自动识别，可接视觉/MCP 工具；
 - **外壳**：13 个打印件都可以改，做鸭、鸟、企鹅或其他形态；
 - **平台**：动作和语音接口分开，可以只取硬件层接自己的 Agent。
@@ -410,13 +445,16 @@ Windows 把端口换成 `COMx`。烧录后按一下复位键。
 
 ### 第一次开机
 
-> 面向使用者的完整图文说明见 [`docs/使用说明.md`](docs/使用说明.md)：联网、激活、唤醒、眼睛状态、能做的动作和常见问题。
+> 面向使用者的完整图文说明见 [`docs/使用说明.md`](docs/使用说明.md)：联网、激活、唤醒、眼睛状态、网页遥控、能做的动作和常见问题。
 
-1. 按提示配网；
-2. 串口日志里会打印设备 IP；
-3. 浏览器打开 IP，先调一组你喜欢的步态；
-4. 说 **“小鸭小鸭”** 唤醒；
-5. 让它走两步。
+1. 上电等待约 10 秒：眼睛青蓝色扫视，同时屏幕眼睛位置会**滚动显示配网提示**；
+2. 手机连热点 `Xiaozhi-XXXX`（无密码），浏览器打开 `192.168.4.1`（一般会自动弹出），选家里 Wi-Fi、输密码、保存；
+3. 联网后按屏幕提示去 <https://xiaozhi.me> 激活（6 位激活码会显示在眼睛位置）；
+4. 说 **“小鸭小鸭”** 唤醒它；
+5. 手机/电脑连同一 Wi-Fi，浏览器打开设备 IP，进**网页控制台**遥控它走两步，或微调步态。
+
+> 找不到 IP：串口日志会打印，或去路由器后台找设备名 `Xiaozhi-XXXX`。
+> 想重新配网：待机时长按 **BOOT** 约 3 秒，或开机扫描 Wi-Fi 时点一下 BOOT。
 
 ---
 
@@ -442,10 +480,12 @@ Windows 把端口换成 `COMx`。烧录后按一下复位键。
 
 ### 步态
 
-- 默认宽站姿：髋部内收偏置，双脚间距更大；
+- **出厂默认**：内收 0°、身体摆幅 30°、步幅 29°、抬脚时序 108°、每步 700ms、摆头 3°；
+- 支持**虚拟摇杆连续走/转**、固定步数（1~10 步）、语音指令三种方式；
 - 前进/后退使用同一套相位参数，速度可调；
 - 转向通过左右腿相位差实现；
-- 头部摆动叠加在步态上，走路时脖子会自然看前方。
+- 头部摆动叠加在步态上，走路时脖子会自然看前方；
+- 网页「保存为默认」写入 NVS（命名空间 `flashduck_gait`），断电重启仍生效。
 
 ### 动作集
 
@@ -467,22 +507,33 @@ Windows 把端口换成 `COMx`。烧录后按一下复位键。
 
 ---
 
-## 网页调参
+## 网页控制台
 
-设备启动并连上 Wi-Fi 后：
+设备**进入待机后**（联网 + 激活完成），手机/电脑连同一个 Wi-Fi，浏览器打开 `http://<设备IP>/`（端口 80）。
 
-1. 在路由器里找到设备的 IP，或看串口日志；
-2. 手机/电脑连同一个 Wi-Fi；
-3. 浏览器打开 `http://<设备IP>/`（端口 80，失败会回退 8080）。
+IP 怎么找：串口日志会打印；或去路由器后台找设备名 `Xiaozhi-XXXX`。
 
 页面里可以：
 
-- 拖动滑杆调步态；
-- 点“前进 / 后退”试走；
-- 点 **保存为默认（写入机器人）**；
-- 断电重启后参数仍然保留。
+- **虚拟摇杆**：按住上下 = 前进/后退，左右 = 左转/右转，**松手自动停**（仅在待机时有效，唤醒/对话会自动停）；
+- **方向键 +「点按步数」**（1~10）：按固定步数走；
+- **20 个动作按钮**：跳一下、左右摇摆、蹲一蹲、开心走两步、跳个鸭舞、伸懒腰、啄一啄、坐下、站起来、向左/向右/头回正、摇摇头、环顾四周、叫两声、咂咂嘴、好奇看看、理理毛、打个哈欠、困了；
+- **步态微调**：6 个滑杆 + 「向前/向后走 5 步」试走，「保存为默认」写入 NVS，断电保留；「恢复官方默认」= 出厂值；
+- **停止 / 回正**：随时收住。
 
-参数保存在 NVS 的 `flashduck_gait` 命名空间，语音 `walk` / `turn` 会读取这组默认值。
+网页遥控/动作和语音指令走**同一个动作队列**，按顺序执行。方便自己接的 HTTP 接口：
+
+| 接口 | 说明 |
+|---|---|
+| `GET /api/gait` | 读取已保存的步态默认值 |
+| `POST /api/save` | 写入步态默认值（JSON） |
+| `POST /api/walk` | 按指定步态走 N 步（调参试走用） |
+| `POST /api/action` | 执行已知动作（`walk/turn/jump/.../sleepy`） |
+| `POST /api/drive` | 摇杆连续驱动（`walk/turn` + `on`） |
+| `POST /api/stop` | 停止 / 回正 |
+| `GET /api/status` | 是否在动作中 |
+
+> 页面没有登录，只建议在同一 Wi-Fi 内访问；不要做公网端口转发。
 
 ---
 
@@ -504,7 +555,7 @@ Windows 把端口换成 `COMx`。烧录后按一下复位键。
 
 ### 调步态
 
-- 网页调参写 NVS，命名空间 `flashduck_gait`；
+- 网页控制台调参写 NVS，命名空间 `flashduck_gait`；
 - 也可以直接改 `flashduck_movements.h` 的默认宏；
 - 调参项包括髋部偏置、步幅、抬脚、相位、速度和头部摆动。
 
@@ -535,7 +586,8 @@ Flashduck/
 ├── firmware/
 │   ├── voice/                 # 1. 语音交互固件（ESP-IDF 工程）
 │   │   ├── main/              # 板级、音频、显示、MCP、动作
-│   │   ├── scripts/           # 构建、测试、资源生成
+│   │   ├── scripts/           # 构建、测试、资源生成；build.py 自动打组件补丁
+│   │   ├── patches/           # 构建期组件补丁（幂等，由 build.py 应用）
 │   │   ├── docs/              # 语音固件相关文档/图片
 │   │   └── partitions/
 │   └── duckclaw/              # 2. DuckClaw 端侧 Agent（独立 ESP-IDF 工程）
@@ -548,6 +600,7 @@ Flashduck/
 │       ├── references/         # 硬件、语音、DuckClaw、改法、环境
 │       └── scripts/            # 环境检查/安装、构建、烧录
 ├── docs/
+│   ├── 使用说明.md            # 面向用户的完整使用手册（配网/激活/遥控/FAQ）
 │   ├── architecture.md        # 项目逻辑 + 代码逻辑
 │   └── coding-agent.md        # Coding Agent 使用逻辑
 ├── README.md / README_EN.md
@@ -565,7 +618,7 @@ Flashduck/
 
 1. **硬件/3D 打印**：改外壳、换关节、做新的鸭/鸟形态；
 2. **动作与眼睛**：新的步态、动作、眼睛状态或表情曲线；
-3. **固件与文档**：网页调参、MCP 工具、板级适配、接线图和教程。
+3. **固件与文档**：网页控制台（摇杆/动作/调参）、MCP 工具、板级适配、接线图和教程。
 
 提交前请先看 [`CONTRIBUTING.md`](CONTRIBUTING.md)，构建和测试命令在 [`AGENTS.md`](AGENTS.md)；维护者发布流程见 [`firmware/voice/docs/launch-checklist.md`](firmware/voice/docs/launch-checklist.md)。  
 如果你做了成品，欢迎开一个 **Showcase** issue 晒图、晒视频、晒参数。
@@ -620,6 +673,7 @@ Agent 负责找文件、改代码、跑构建；你负责说清楚想要什么�
 - [`CLAUDE.md`](CLAUDE.md)：Coding Agent 的最短安全路径；
 - [`AGENTS.md`](AGENTS.md)：完整构建/测试规则；
 - [`CONTRIBUTING.md`](CONTRIBUTING.md)：贡献方式和硬件验证清单；
+- [`docs/使用说明.md`](docs/使用说明.md)：面向最终用户的配网/激活/遥控/FAQ；
 - [`firmware/voice/main/boards/flashduck/README.md`](firmware/voice/main/boards/flashduck/README.md)：Flashduck 的板级细节；
 - [`skills/flashduck-dev/SKILL.md`](skills/flashduck-dev/SKILL.md)：二次开发 Skill，含环境检查和改法；
 - [`firmware/duckclaw/README.md`](firmware/duckclaw/README.md)：第二套 DuckClaw 交互系统；
