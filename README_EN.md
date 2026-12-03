@@ -344,11 +344,11 @@ See [Secondary development](#secondary-development) for the code entry points.
 > Camera, display, audio and power use the official CAM board pins. If no camera is installed, the firmware skips camera initialization and continues booting.
 
 <p align="center">
-  <img src="firmware/voice/docs/images/flashduck-hero.webp" alt="Flashduck four views" width="82%">
+  <img src="firmware/voice/docs/images/flashduck-views.webp" alt="Flashduck front and rear 3/4 views (annotated)" width="72%">
 </p>
 
 <p align="center">
-  <sub>Flashduck 1024 · front, profile, rear and 3/4 view</sub>
+  <sub>Flashduck 1024 · front and rear 3/4 views with part callouts</sub>
 </p>
 
 ### Bill of materials
@@ -374,11 +374,11 @@ See [Secondary development](#secondary-development) for the code entry points.
 ## 3D printing and assembly
 
 <p align="center">
-  <img src="firmware/voice/docs/images/flashduck-parts.webp" alt="Flashduck part index" width="90%">
+  <img src="firmware/voice/docs/images/flashduck-exploded.webp" alt="Flashduck exploded view with part callouts" width="90%">
 </p>
 
 <p align="center">
-  <sub>13 shell parts + 6 servos + controller, display, camera and battery</sub>
+  <sub>23 parts + assembled unit · annotated (front 3/4 view)</sub>
 </p>
 
 - Print the 17 shell parts;

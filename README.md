@@ -345,11 +345,11 @@ esptool --chip esp32s3 -p <PORT> -b 460800 \
 > 摄像头、屏幕、音频和电源使用官方 CAM 板的既有引脚；摄像头不插时，固件会自动跳过初始化。
 
 <p align="center">
-  <img src="firmware/voice/docs/images/flashduck-hero.webp" alt="Flashduck 四视图" width="82%">
+  <img src="firmware/voice/docs/images/flashduck-views.webp" alt="Flashduck 前侧 / 后侧视角对照（引线标注）" width="72%">
 </p>
 
 <p align="center">
-  <sub>Flashduck 1024 · 四视图：正面、侧面、背面和 3/4 视角</sub>
+  <sub>Flashduck 1024 · 前侧 / 后侧视角对照 · 引线标注</sub>
 </p>
 
 ### BOM 一览
@@ -375,11 +375,11 @@ esptool --chip esp32s3 -p <PORT> -b 460800 \
 ## 3D 打印与组装
 
 <p align="center">
-  <img src="firmware/voice/docs/images/flashduck-parts.webp" alt="Flashduck 零件索引" width="90%">
+  <img src="firmware/voice/docs/images/flashduck-exploded.webp" alt="Flashduck 零件分解图（引线标注）" width="90%">
 </p>
 
 <p align="center">
-  <sub>13 种结构件 + 6 个舵机 + 主控、屏幕、摄像头和电池</sub>
+  <sub>23 个零件 + 整机 · 引线标注（前侧视角）</sub>
 </p>
 
 - 下载并打印 17 个结构件；
